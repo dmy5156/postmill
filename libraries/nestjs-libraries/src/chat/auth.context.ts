@@ -15,7 +15,19 @@ export const checkAuth = (
   // copilot/ALS path) passes through unchanged.
   const raw = context?.mcp?.extra?.authInfo || auth;
   const authInfo = (raw as any)?.org ?? raw;
+  const currentOrg = auth?.org ?? auth;
+  const actor = getUserId();
+  if ((currentOrg?.id && currentOrg.id !== authInfo?.id) ||
+      (actor && raw?.userId && actor !== raw.userId)) {
+    throw new Error('Conflicting agent identity');
+  }
   if (authInfo && context?.requestContext) {
+    const existingOrg = context.requestContext.get('organization');
+    const existingUser = context.requestContext.get('user');
+    if ((existingOrg && JSON.parse(existingOrg).id !== authInfo.id) ||
+        (existingUser && (actor ?? raw?.userId) && JSON.parse(existingUser).id !== (actor ?? raw?.userId))) {
+      throw new Error('Conflicting agent context');
+    }
     (context.requestContext as any).set(
       'organization',
       JSON.stringify(authInfo)
@@ -25,7 +37,7 @@ export const checkAuth = (
     // context so write/ownership tools can resolve the acting user. Only the
     // copilot path sets 'user' itself; without this, parseUser() throws over
     // MCP/A2A. Never overwrite a 'user' the caller already provided.
-    const userId = getUserId();
+    const userId = actor ?? raw?.userId;
     if (userId && !(context.requestContext as any).get('user')) {
       (context.requestContext as any).set('user', JSON.stringify({ id: userId }));
     }

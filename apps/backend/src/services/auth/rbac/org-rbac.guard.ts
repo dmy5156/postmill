@@ -11,6 +11,7 @@ interface RbacRequest {
   orgId?: string;
   org?: { id?: string };
   path?: string;
+  authSource?: 'cookie' | 'api-key' | 'oauth';
   [RBAC_PERMS_CACHE]?: Map<string, string[] | null>;
 }
 
@@ -48,7 +49,7 @@ export class OrgRbacGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<RbacRequest>();
 
     // Explicit public bypass for the Inngest handler (signed requests, not org-authenticated).
-    if (request.path && request.path.indexOf('/api/inngest') > -1) {
+    if (request.path && request.path === '/api/inngest') {
       return true;
     }
 
@@ -61,13 +62,8 @@ export class OrgRbacGuard implements CanActivate {
       return true;
     }
 
-    // Public-API integrators (API key / pos_ OAuth token) carry no RBAC gate —
-    // the credential IS the authorization (documented public posture; the key
-    // owner's role already scoped key creation). RBAC binds to dashboard
-    // cookie sessions. Stamped by PublicAuthMiddleware.
-    const authSource = (request as any).authSource;
-    if (authSource && authSource !== 'cookie') {
-      return true;
+    if (request.orgId && request.org?.id && request.orgId !== request.org.id) {
+      throw new ForbiddenException('Conflicting workspaces');
     }
 
     const userId = request?.user?.id;
@@ -82,7 +78,7 @@ export class OrgRbacGuard implements CanActivate {
     // AUTH-03: platform super-admins bypass org-scoped RBAC entirely. This must run
     // before the org-id check so that `/admin/*` routes guarded by
     // `@UseGuards(SuperAdminGuard, OrgRbacGuard)` can be reached without an org cookie.
-    if (request?.user?.isSuperAdmin) {
+    if (request?.user?.isSuperAdmin && (!request.authSource || request.authSource === 'cookie')) {
       return true;
     }
 
@@ -113,7 +109,7 @@ export class OrgRbacGuard implements CanActivate {
     userId: string,
     orgId: string,
   ): Promise<string[] | null> {
-    const cacheKey = `${userId}_${orgId}`;
+    const cacheKey = JSON.stringify([userId, orgId]);
     const cache = (request[RBAC_PERMS_CACHE] ??= new Map<string, string[] | null>());
     const cached = cache.get(cacheKey);
     if (cached !== undefined) {

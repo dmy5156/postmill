@@ -41,8 +41,9 @@ export class DesignPreviewService {
 
   private readonly _remotePosterCache = new PromiseLruCache<string | null>(8);
 
-  private async _remoteVideoPoster(src: string): Promise<string | null> {
-    const poster = await this._remotePosterCache.get(src, async () => {
+  private async _remoteVideoPoster(orgId: string, src: string): Promise<string | null> {
+    const cacheKey = JSON.stringify([orgId, src]);
+    const poster = await this._remotePosterCache.get(cacheKey, async () => {
       if (!/^https?:\/\//i.test(src)) return null;
       try {
         const response = await safeFetch(src);
@@ -60,7 +61,7 @@ export class DesignPreviewService {
         return null;
       }
     });
-    if (!poster) this._remotePosterCache.delete(src);
+    if (!poster) this._remotePosterCache.delete(cacheKey);
     return poster;
   }
 
@@ -111,7 +112,7 @@ export class DesignPreviewService {
           : file.thumbnail ??
             (await this._videoThumbnailService.generateForFile(orgId, file.id))
         : null;
-      if (!thumb) thumb = await this._remoteVideoPoster(clip.src);
+      if (!thumb) thumb = await this._remoteVideoPoster(orgId, clip.src);
       if (thumb) posters.set(clip.id, thumb);
     }
     return posters.size ? posters : undefined;

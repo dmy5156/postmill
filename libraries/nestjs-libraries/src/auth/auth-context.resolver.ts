@@ -1,3 +1,4 @@
+import { readSupportGrant } from '@postmill-ai/helpers/auth/support-grant';
 import { Injectable } from '@nestjs/common';
 import { AuthService } from '@postmill-ai/helpers/auth/auth.service';
 import { Organization, User } from '@prisma/client';
@@ -49,7 +50,7 @@ export type AuthContextResult =
   | { ok: false; reason: 'no_org'; user: User }
   | {
       ok: false;
-      reason: 'missing_auth' | 'invalid_jwt' | 'user_not_found';
+      reason: 'invalid_workspace' | 'invalid_support' | 'missing_auth' | 'invalid_jwt' | 'user_not_found';
     };
 
 /**
@@ -92,38 +93,37 @@ export class AuthContextResolver {
       return { ok: false, reason: 'user_not_found' };
     }
 
-    let isSuperAdmin = !!user.isSuperAdmin;
     let org: ResolvedOrg | undefined;
-    let impersonated = false;
-
-    if (isSuperAdmin && input.impersonateOrgUserId) {
-      const impersonatedRecord = await this._orgs.getUserOrg(input.impersonateOrgUserId);
-      if (impersonatedRecord) {
-        user = impersonatedRecord.user as User;
-        user.isSuperAdmin = true;
-        delete user.password;
-        isSuperAdmin = true;
-        impersonated = true;
-
-        impersonatedRecord.organization.users =
-          impersonatedRecord.organization.users?.filter((f) => f.userId === user.id) ?? [];
-        org = impersonatedRecord.organization as ResolvedOrg;
+    let expiresAt = payload.exp;
+    const impersonated = input.impersonateOrgUserId !== undefined;
+    if (impersonated) {
+      const grant = user.isSuperAdmin && readSupportGrant(input.impersonateOrgUserId!, user.id);
+      if (!grant) return { ok: false, reason: 'invalid_support' };
+      const target = await this._orgs.getUserOrg(grant.membership);
+      const membership = target?.organization.users.find(m =>
+        m.id === grant.membership && m.userId === target.user.id && !m.disabled && !!m.roleRef?.key
+      );
+      if (!target?.user.activated || !membership || target.organization.id !== grant.workspace) {
+        return { ok: false, reason: 'invalid_support' };
       }
-    }
-
-    if (!org) {
-      const orgs = (
-        await this._orgs.getOrgsByUserId(user.id)
-      ).filter((o) => !o.users?.[0]?.disabled) as ResolvedOrg[];
-
-      if (orgs.length === 0) {
-        delete user.password;
-        return { ok: false, reason: 'no_org', user };
+      user = { ...target.user, isSuperAdmin: false };
+      org = { ...target.organization, users: [membership] };
+      expiresAt = Math.min(expiresAt, Math.floor(grant.expires / 1000));
+    } else {
+      const orgs = (await this._orgs.getOrgsByUserId(user.id))
+        .filter(o => o.users?.[0]?.disabled === false) as ResolvedOrg[];
+      if (!orgs.length && input.showOrgId === undefined) {
+        const safeUser = { ...user };
+        delete safeUser.password;
+        return { ok: false, reason: 'no_org', user: safeUser };
       }
-
-      org = orgs.find((o) => o.id === input.showOrgId) ?? orgs[0];
+      org = input.showOrgId === undefined ? orgs[0] : orgs.find(o => o.id === input.showOrgId);
     }
-
+    if (!org || (input.showOrgId !== undefined && org.id !== input.showOrgId)) {
+      return { ok: false, reason: 'invalid_workspace' };
+    }
+    user = { ...user };
+    const isSuperAdmin = !!user.isSuperAdmin;
     const roleKey =
       org.users?.[0]?.roleRef?.key ?? (org.users?.[0] as any)?.role ?? 'member';
 
@@ -136,7 +136,7 @@ export class AuthContextResolver {
         org,
         isSuperAdmin,
         roleKey,
-        expiresAt: payload.exp,
+        expiresAt,
         impersonated,
       },
     };

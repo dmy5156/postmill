@@ -61,6 +61,12 @@ describe('DesignShareService', () => {
     service = new DesignShareService(repository as any, new DesignerDocService(), preview as any);
   });
 
+  it('rejects a share whose linked design belongs to a different workspace', async () => {
+    repository.findActiveByToken.mockResolvedValue(share({organizationId: 'foreign'}));
+    await expect(service.getPublicPreview('secret-token')).rejects.toThrow(NotFoundException);
+    expect(preview.renderPreviewBuffer).not.toHaveBeenCalled();
+  });
+
   it('creates a CSPRNG token with safe defaults and no document in the management response', async () => {
     repository.saveShare.mockImplementation(async (_org, _design, data) => share({
       ...data,
@@ -204,3 +210,7 @@ describe('DesignShareService', () => {
     expect(repository.findShareByDesign).not.toHaveBeenCalled();
   });
 });
+
+vi.mock('./design-share.repository', () => ({ DesignShareRepository: class {} }));
+
+vi.mock('@postmill-ai/nestjs-libraries/media/design-render/design-preview.service', () => ({ DesignPreviewService: class {} }));

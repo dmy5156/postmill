@@ -79,15 +79,14 @@ describe('OrgRbacGuard', () => {
   });
 
   it.each(['api-key', 'oauth'])(
-    'bypasses RBAC for public-API integrator auth (%s)',
-    async (authSource) => {
-      // Stamped by PublicAuthMiddleware — the credential IS the authorization,
-      // no role lookup even with @RequirePermission metadata and no req.user.
-      const result = await guard.canActivate(
-        buildContext({ authSource, org: { id: 'o1' } })
-      );
-      expect(result).toBe(true);
-      expect(rolesService.getEffectivePermissions).not.toHaveBeenCalled();
+    'rechecks the current role after a downgrade for %s',
+    async authSource => {
+      rolesService.getEffectivePermissions.mockResolvedValueOnce({permissions: ['settings:read']})
+        .mockResolvedValueOnce({permissions: []});
+      const request = () => buildContext({ authSource, user: { id: 'u1' }, org: { id: 'o1' } });
+      expect(await guard.canActivate(request())).toBe(true);
+      await expect(guard.canActivate(request())).rejects.toThrow(ForbiddenException);
+      expect(rolesService.getEffectivePermissions).toHaveBeenCalledTimes(2);
     }
   );
 
@@ -127,22 +126,11 @@ describe('OrgRbacGuard', () => {
     expect(rolesService.getEffectivePermissions).toHaveBeenCalledWith('o1', 'u1');
   });
 
-  it('prefers req.orgId over req.org.id when both are present', async () => {
-    rolesService.getEffectivePermissions.mockResolvedValue({
-      role: 'admin',
-      permissions: ['settings:read'],
-    });
-    await guard.canActivate(
-      buildContext({
-        user: { id: 'u1' },
-        orgId: 'direct',
-        org: { id: 'fromObject' },
-      })
-    );
-    expect(rolesService.getEffectivePermissions).toHaveBeenCalledWith(
-      'direct',
-      'u1'
-    );
+  it('rejects conflicting workspace identifiers before loading permissions', async () => {
+    await expect(guard.canActivate(buildContext({
+      user: { id: 'u1' }, orgId: 'direct', org: { id: 'other' },
+    }))).rejects.toThrow(ForbiddenException);
+    expect(rolesService.getEffectivePermissions).not.toHaveBeenCalled();
   });
 
   it('403s when the user is not a member (null resolution)', async () => {
@@ -248,3 +236,7 @@ describe('OrgRbacGuard', () => {
     expect(rolesService.getEffectivePermissions).toHaveBeenCalledTimes(1);
   });
 });
+
+vi.mock('@postmill-ai/nestjs-libraries/database/prisma/roles/roles.service', () => ({ RolesService: class {} }));
+
+vi.mock('@postmill-ai/nestjs-libraries/database/prisma/audit/audit.service', () => ({ AuditService: class {} }));

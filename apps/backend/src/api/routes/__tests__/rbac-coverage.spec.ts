@@ -195,20 +195,6 @@ const INTENTIONALLY_UNGATED = new Set<string>([
   // external service and returns a claim URL/api key. Mutates no org resource.
   'IntegrationsController.moltbookRegister',
 
-  // Ephemeral AI generation/search routes (B2): billing- + throttle-gated, not RBAC.
-  // They produce transient output and persist no governed org config.
-  'AiUserController.createMediaJob',
-  'AiUserController.generateHashtags',
-  'AiUserController.draftCommentReply',
-  'AiUserController.bestTimeToPost',
-  'AiUserController.repurposeContent',
-  'AiUserController.checkCompliance',
-  'AiUserController.translateContent',
-  'AiUserController.searchBrandMemory',
-  'AiUserController.generateVariants',
-  // Inline composer completion: returns one throwaway sentence, writes nothing.
-  'AiUserController.suggestCompletion',
-
   // Announcements are global/platform-level and are restricted to super-admin via an
   // in-handler `isSuperAdmin` check (the org RBAC guard does not apply here).
   'AnnouncementsController.createAnnouncement',

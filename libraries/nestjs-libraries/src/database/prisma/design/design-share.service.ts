@@ -146,7 +146,8 @@ export class DesignShareService {
 
   private async _activeShare(token: string) {
     const share = await this._repository.findActiveByToken(token, new Date());
-    if (!share) throw new NotFoundException('Preview unavailable');
+    if (!share || share.design.organizationId !== share.organizationId ||
+        share.design.id !== share.designId) throw new NotFoundException('Preview unavailable');
     return share;
   }
 

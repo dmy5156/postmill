@@ -1,3 +1,4 @@
+import { issueSupportGrant } from '@postmill-ai/helpers/auth/support-grant';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   AuthContextResolver,
@@ -76,6 +77,7 @@ describe('AuthContextResolver', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -149,7 +151,7 @@ describe('AuthContextResolver', () => {
     expect((result as any).context.org.id).toBe('org-b');
   });
 
-  it('falls back to the first org when showOrgId does not match', async () => {
+  it('rejects an explicit stale workspace', async () => {
     const { resolver, users, orgs } = makeServices();
     users.getUserById.mockResolvedValue(makeUser());
     const firstOrg = makeOrg('org-a');
@@ -160,8 +162,23 @@ describe('AuthContextResolver', () => {
       showOrgId: 'org-z',
     });
 
-    expect(result.ok).toBe(true);
-    expect((result as any).context.org.id).toBe('org-a');
+    expect(result).toEqual({ ok: false, reason: 'invalid_workspace' });
+  });
+
+  it('isolates simultaneous owner and viewer selections and rejects disabled access', async () => {
+    const { resolver, users, orgs } = makeServices();
+    users.getUserById.mockResolvedValue(makeUser());
+    orgs.getOrgsByUserId.mockResolvedValue([
+      makeOrg('a', { roleRef: { key: 'owner' } }),
+      makeOrg('b', { roleRef: { key: 'viewer' } }),
+    ]);
+    const select = (showOrgId: string) => resolver.resolve({ jwt: 'valid-token', showOrgId });
+    const results = await Promise.all([select('a'), select('b')]);
+    expect(results.map(r => r.ok && [r.context.org.id, r.context.roleKey])).toEqual([
+      ['a', 'owner'], ['b', 'viewer'],
+    ]);
+    orgs.getOrgsByUserId.mockResolvedValue([makeOrg('a'), makeOrg('b', {disabled:true})]);
+    expect(await select('b')).toEqual({ ok:false, reason:'invalid_workspace' });
   });
 
   it('filters out disabled memberships', async () => {
@@ -200,12 +217,14 @@ describe('AuthContextResolver', () => {
 
   it('handles super-admin impersonation by swapping user and org', async () => {
     const { resolver, users, orgs } = makeServices();
+    vi.stubEnv('JWT_SECRET', 'test-only');
     const adminUser = makeUser({ id: 'admin-1', isSuperAdmin: true });
     const impersonatedUser = makeUser({
       id: 'impersonated-1',
       email: 'impersonated@example.com',
     });
     const impersonatedOrg = makeOrg('org-impersonated', {}, 'impersonated-1');
+    impersonatedOrg.users[0].id = 'uo-123';
 
     users.getUserById.mockResolvedValue(adminUser);
     orgs.getUserOrg.mockResolvedValue({
@@ -215,23 +234,24 @@ describe('AuthContextResolver', () => {
 
     const result = await resolver.resolve({
       jwt: 'valid-token',
-      impersonateOrgUserId: 'uo-123',
+      impersonateOrgUserId: issueSupportGrant('admin-1', 'uo-123', 'org-impersonated').token,
     });
 
     expect(result.ok).toBe(true);
     const ctx = (result as any).context;
     expect(ctx.user.id).toBe('impersonated-1');
-    expect(ctx.user.isSuperAdmin).toBe(true);
+    expect(ctx.user.isSuperAdmin).toBe(false);
     expect(ctx.user.password).toBeUndefined();
     expect(ctx.org.id).toBe('org-impersonated');
-    expect(ctx.isSuperAdmin).toBe(true);
+    expect(ctx.isSuperAdmin).toBe(false);
     expect(ctx.roleKey).toBe('admin');
     expect(ctx.impersonated).toBe(true);
     expect(orgs.getUserOrg).toHaveBeenCalledWith('uo-123');
   });
 
-  it('falls back to own orgs when impersonation target is not found', async () => {
+  it('rejects support when impersonation target is not found', async () => {
     const { resolver, users, orgs } = makeServices();
+    vi.stubEnv('JWT_SECRET', 'test-only');
     const adminUser = makeUser({ id: 'admin-1', isSuperAdmin: true });
     users.getUserById.mockResolvedValue(adminUser);
     orgs.getUserOrg.mockResolvedValue(null);
@@ -239,15 +259,13 @@ describe('AuthContextResolver', () => {
 
     const result = await resolver.resolve({
       jwt: 'valid-token',
-      impersonateOrgUserId: 'missing',
+      impersonateOrgUserId: issueSupportGrant('admin-1', 'missing', 'org-impersonated').token,
     });
 
-    expect(result.ok).toBe(true);
-    expect((result as any).context.org.id).toBe('org-own');
-    expect((result as any).context.isSuperAdmin).toBe(true);
+    expect(result).toEqual({ ok: false, reason: 'invalid_support' });
   });
 
-  it('ignores impersonation for non-super-admin users', async () => {
+  it('rejects impersonation for non-super-admin users', async () => {
     const { resolver, users, orgs } = makeServices();
     users.getUserById.mockResolvedValue(makeUser());
     orgs.getOrgsByUserId.mockResolvedValue([makeOrg('org-own')]);
@@ -257,8 +275,7 @@ describe('AuthContextResolver', () => {
       impersonateOrgUserId: 'uo-123',
     });
 
-    expect(result.ok).toBe(true);
-    expect((result as any).context.org.id).toBe('org-own');
+    expect(result).toEqual({ ok: false, reason: 'invalid_support' });
     expect(orgs.getUserOrg).not.toHaveBeenCalled();
   });
 
@@ -286,3 +303,7 @@ describe('AuthContextResolver', () => {
     expect(users.getUserById).not.toHaveBeenCalled();
   });
 });
+
+vi.mock('@postmill-ai/nestjs-libraries/database/prisma/organizations/organization.service', () => ({ OrganizationService: class {} }));
+
+vi.mock('@postmill-ai/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));

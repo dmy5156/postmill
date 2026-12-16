@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { AuditService } from '@postmill-ai/nestjs-libraries/database/prisma/audit/audit.service';
 
@@ -52,6 +52,7 @@ export class DataExportService {
           },
         },
         organizations: {
+          where: { organizationId: orgId, disabled: false },
           select: {
             organization: { select: { id: true, name: true, createdAt: true } },
             roleRef: { select: { key: true, name: true } },
@@ -60,6 +61,10 @@ export class DataExportService {
         },
       },
     });
+
+    if (!user?.organizations.some(m => m.organization.id === orgId && !m.disabled)) {
+      throw new ForbiddenException('Workspace unavailable');
+    }
 
     // Posts the org owns (metadata only — no provider tokens live on Post).
     const posts = await this._prisma.post.findMany({

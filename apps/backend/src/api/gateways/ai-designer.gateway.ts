@@ -48,6 +48,7 @@ interface SocketContext {
   sessionId?: string;
   lastAcked: number;
   lastAuthzAt: number;
+  supportExpires?: number;
 }
 
 const CSRF_COOKIE = 'csrf_token';
@@ -210,6 +211,11 @@ export class AiDesignerGateway
       // Nest binds message handlers before handleConnection resolves, so ctx
       // must never carry an unvalidated sessionId: a handler racing this await
       // would otherwise write into a session the user doesn't own.
+      if (ctx.supportExpires) {
+        const timer = setTimeout(() => this._disconnect(client, 'auth_failed'),
+          Math.max(0, ctx.supportExpires * 1000 - Date.now()));
+        client.once('disconnect', () => clearTimeout(timer));
+      }
       client.data.ctx = ctx;
 
       if (requestedSessionId) {
@@ -383,10 +389,10 @@ export class AiDesignerGateway
       });
 
       if (ctx.sessionId && ctx.sessionId !== session.id) {
-        client.leave(`session:${ctx.sessionId}`);
+        client.leave(`session:${ctx.orgId}:${ctx.userId}:${ctx.sessionId}`);
       }
       ctx.sessionId = session.id;
-      await client.join(`session:${session.id}`);
+      await client.join(`session:${ctx.orgId}:${ctx.userId}:${session.id}`);
 
       if (prompt) {
         const userMsg = await this._service.appendMessage({
@@ -396,7 +402,7 @@ export class AiDesignerGateway
           content: { kind: 'text', text: prompt },
         });
         this.server
-          .to(`session:${session.id}`)
+          .to(`session:${ctx.orgId}:${ctx.userId}:${session.id}`)
           .emit('message', { ...userMsg, nonce: payload.nonce });
       }
 
@@ -802,6 +808,11 @@ export class AiDesignerGateway
       }
     }
 
+    if (cookies[ORG_HEADER] !== undefined && handshake.headers[ORG_HEADER] !== undefined &&
+        cookies[ORG_HEADER] !== handshake.headers[ORG_HEADER]) {
+      this._disconnect(client, 'auth_failed');
+      return null;
+    }
     const result: AuthContextResult = await this._authContext.resolve({
       jwt: token,
       showOrgId:
@@ -830,6 +841,7 @@ export class AiDesignerGateway
       sessionId: undefined,
       lastAcked: this._readLastAcked(handshake),
       lastAuthzAt: 0,
+      supportExpires: result.context.impersonated ? result.context.expiresAt : undefined,
     };
 
     if (!(await this._authorize(client, ctx))) {
@@ -1033,7 +1045,7 @@ export class AiDesignerGateway
 
     // Only now is the handshake sessionId trusted on the socket context.
     ctx.sessionId = sessionId;
-    await client.join(`session:${sessionId}`);
+    await client.join(`session:${ctx.orgId}:${ctx.userId}:${sessionId}`);
     await this._emitSessionState(client, ctx, recovered);
   }
 
@@ -1064,7 +1076,7 @@ export class AiDesignerGateway
       { state: 'awaiting_plan' }
     );
 
-    this.server.to(`session:${session.id}`).emit('message', {
+    this.server.to(`session:${ctx.orgId}:${ctx.userId}:${session.id}`).emit('message', {
       id: 'stuck-recovery',
       seq: -1,
       role: 'system',
@@ -1124,12 +1136,12 @@ export class AiDesignerGateway
       content: { kind: 'text', text },
     });
     this.server
-      .to(`session:${ctx.sessionId}`)
+      .to(`session:${ctx.orgId}:${ctx.userId}:${ctx.sessionId}`)
       .emit('message', { ...userMsg, nonce });
   }
 
   private _makeEmitter(client: Socket, ctx: SocketContext) {
-    const room = `session:${ctx.sessionId}`;
+    const room = `session:${ctx.orgId}:${ctx.userId}:${ctx.sessionId}`;
     return {
       toSession: (event: string, payload: unknown) => {
         this.server.to(room).emit(event, payload);

@@ -2,7 +2,7 @@
 
 - [x] 01 Baseline and inventory — DONE
 - [x] 02 Brand and ownership — DONE (local acceptance checks)
-- [ ] 03 Tenant boundaries — TODO
+- [x] 03 Tenant boundaries — DONE (focused local tests)
 - [ ] 04 Free plan and fail-closed billing — TODO
 - [ ] 05 Paid AI enforcement — TODO
 - [ ] 06 Optional onboarding and free creator experience — TODO
@@ -29,6 +29,14 @@
 - Based on 1774846. Updated public settings in libraries/helpers/src/brand.ts, .env.example and Dockerfile. Applied the configuration in apps/frontend/src/{app,components}, apps/backend/src/services/auth, libraries/react-shared-libraries/src/translation and libraries/nestjs-libraries/src/{database,integrations,newsletter}. Updated apps/extension manifests and icons, apps/sdk/src defaults and tests. Added tools/check-brand.mjs, creatorkit/brand.test.mjs and creatorkit/RELEASE.md.
 - pnpm 10.34.4 with isolated linker and filtered SDK/helpers install. pnpm --filter ./libraries/helpers --filter ./apps/sdk test passed 81 helper and 15 SDK tests. node --test creatorkit/*.test.mjs passed 25 tests. TypeScript parser checked 52 changed TS/TSX files. git diff --cached --check passed. node tools/check-brand.mjs rejected placeholder settings as expected.
 - Signup, share and email destination tests include static checks. Full frontend and backend tests, type checking, Docker build, clean browser extension pairing and live policy/source verification remain unverified. No production credentials used. Release remains blocked on operator configuration. Next phase is tenant boundaries.
+
+### 03 Tenant boundaries
+
+- Base b1a248b in dmy5156/postmill. Updated apps/backend/src/{services/auth,api/routes,api/gateways}, libraries/helpers/src/{auth,utils/internal.fetch.ts}, libraries/nestjs-libraries/src/{auth,chat,database/prisma,inngest/activities,media/design-render} and agents/security.md. No schema changes.
+- Rejected stale workspace choices, separated credential membership from plan and role checks, removed ten AI route exemptions and restricted support grants to 15 minutes with required audit. Scoped export memberships, design comments, preview cache, socket rooms, agent context, invitations and queued channel dispatch. Reviewed file.repository.ts getByIds and getFileByPath, which already constrain workspace and deletion. Existing last-owner protection remains in organization.service.ts.
+- Node 24.22.3 and pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 86. node --test creatorkit/*.test.mjs passed 25. Focused Vitest run passed 198 in 13 suites covering auth middleware, public auth, policies, RBAC, resolver, API keys, organization service, data export, design share repository/service, AI Designer gateway, chat context and post activity. git diff --check passed.
+- The full install exceeds the machine file limit. The focused run used an isolated Vitest 4.1.11 config with local source aliases, Prisma 6.5 generated from the schema, stubbed injected service dependencies and Inngest error base, and direct imports of selected provider-kernel exports. No live database or provider calls. Full monorepo build, controller coverage suite, end-to-end support cookies and concurrent database transactions remain unverified. Run normal CI and two-workspace integration tests before release.
+- Next after review is Phase 04, free plan and billing defaults.
 
 ## External approvals pending
 

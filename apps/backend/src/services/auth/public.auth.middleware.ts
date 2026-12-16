@@ -9,7 +9,7 @@ import { billingEnabled } from '@postmill-ai/helpers/billing/payments.env';
 
 // How the caller authenticated on the public API. Stamped on the request so
 // downstream guards can apply the right policy posture:
-// - 'api-key' / 'oauth' → integrators: throttled, no entitlement/RBAC gate
+// - 'api-key' / 'oauth' → integrators: throttled, current membership and RBAC required
 //   (documented public read parity).
 // - 'cookie' → dashboard session: RBAC + entitlement enforced exactly as on
 //   the app routes, mutations protected by CsrfMiddleware.
@@ -31,6 +31,12 @@ export class PublicAuthMiddleware implements NestMiddleware {
     if (!auth) {
       return this.useCookieSession(req, res, next);
     }
+    if (req.cookies?.showorg !== undefined && req.headers.showorg !== undefined &&
+        req.cookies.showorg !== req.headers.showorg) {
+      res.status(HttpStatus.FORBIDDEN).json({ msg: 'Workspace unavailable' });
+      return;
+    }
+    const selected = req.headers.showorg ?? req.cookies?.showorg;
     try {
       if (auth.startsWith('pos_')) {
         const authorization = await this._oauthService.getOrgByOAuthToken(auth);
@@ -42,6 +48,16 @@ export class PublicAuthMiddleware implements NestMiddleware {
         }
 
         const org = authorization.organization;
+        const oauthUserOrg = authorization.user?.organizations?.find(
+          m => m.organizationId === authorization.organizationId && !m.disabled
+        );
+        if (!authorization.user?.activated || !oauthUserOrg?.roleRef?.key ||
+            authorization.organization.id !== authorization.organizationId ||
+            (selected !== undefined && selected !== authorization.organizationId)) {
+          res.status(HttpStatus.FORBIDDEN).json({ msg: 'Workspace unavailable' });
+          return;
+        }
+        const oauthRoleKey = oauthUserOrg.roleRef.key;
         if (billingEnabled() && !org.subscription) {
           res
             .status(HttpStatus.UNAUTHORIZED)
@@ -68,11 +84,8 @@ export class PublicAuthMiddleware implements NestMiddleware {
 
         // Map the pos_ token to the granting user's ACTUAL org role (mirror the
         // API-key branch) — never hard-code SUPERADMIN.
-        const oauthUserOrg = authorization.user?.organizations?.find(
-          (o) => o.organizationId === authorization.organizationId
-        );
-        const oauthRoleKey = oauthUserOrg?.roleRef?.key ?? 'member';
-
+        // @ts-ignore
+        req.user = { id: authorization.user.id, isSuperAdmin: false };
         // @ts-ignore
         req.oauthScopes = scopes;
         // @ts-ignore
@@ -98,6 +111,16 @@ export class PublicAuthMiddleware implements NestMiddleware {
           return;
         }
 
+        const userOrg = apiKey.user?.organizations?.find(
+          m => m.organizationId === apiKey.organizationId && !m.disabled
+        );
+        if (!apiKey.user?.activated || !userOrg?.roleRef?.key ||
+            apiKey.organization.id !== apiKey.organizationId ||
+            (selected !== undefined && selected !== apiKey.organizationId)) {
+          res.status(HttpStatus.FORBIDDEN).json({ msg: 'Workspace unavailable' });
+          return;
+        }
+        const roleKey = userOrg.roleRef.key;
         if (billingEnabled() && !apiKey.organization.subscription) {
           res
             .status(HttpStatus.UNAUTHORIZED)
@@ -105,12 +128,6 @@ export class PublicAuthMiddleware implements NestMiddleware {
           return;
         }
 
-        const userOrg = apiKey.user.organizations?.find(
-          (o) => o.organizationId === apiKey.organizationId,
-        );
-        const roleKey =
-          userOrg?.roleRef?.key ??
-          (apiKey.user.isSuperAdmin ? 'owner' : 'member');
         // @ts-ignore
         req.authSource = 'api-key' satisfies PublicAuthSource;
         // @ts-ignore
@@ -119,7 +136,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
           users: [{ roleId: userOrg?.roleId ?? undefined, users: { role: roleKey } }],
         };
         // @ts-ignore
-        req.user = apiKey.user;
+        req.user = { id: apiKey.user.id, isSuperAdmin: false };
 
         this._apiKeysService.touchLastUsed(apiKey.id, apiKey.organizationId).catch(() => {});
       }
@@ -142,9 +159,14 @@ export class PublicAuthMiddleware implements NestMiddleware {
       return;
     }
 
+    if (req.cookies.showorg !== undefined && req.headers.showorg !== undefined &&
+        req.cookies.showorg !== req.headers.showorg) {
+      res.status(HttpStatus.FORBIDDEN).json({ msg: 'Workspace unavailable' });
+      return;
+    }
     const result = await this._authContextResolver.resolve({
       jwt: cookie,
-      showOrgId: req.cookies.showorg || req.headers.showorg,
+      showOrgId: req.cookies.showorg ?? req.headers.showorg,
       impersonateOrgUserId: req.cookies.impersonate || req.headers.impersonate,
     });
 

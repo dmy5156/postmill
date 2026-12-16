@@ -199,9 +199,22 @@ describe('postSocial poll mapping + capability guard (2.2)', () => {
     },
   });
 
+  it('blocks a stale queued channel before dispatch even when step data includes a token', async () => {
+    const deps = baseDeps({ id: 'p1' });
+    deps._integrationService.getIntegrationById.mockResolvedValue(null);
+    const dispatch = vi.fn();
+    const { activity } = build({ ...deps, _integrationManager: { getSocialIntegration: dispatch } });
+    await expect(activity.postSocial(
+      { id: 'int-1', organizationId: 'org-1', token: 'stale' } as any,
+      [{ id: 'p1', organizationId: 'org-1', integrationId: 'int-1' } as any]
+    )).rejects.toThrow('Channel unavailable');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('forwards poll.options to the adapter for a poll-capable provider (x)', async () => {
     const post = {
       id: 'p1',
+      organizationId: 'org-1', integrationId: 'int-1',
       content: 'Vote',
       campaignId: null,
       image: '[]',
@@ -231,6 +244,7 @@ describe('postSocial poll mapping + capability guard (2.2)', () => {
   it('throws (never publishes plain) when a poll is set on a non-poll provider', async () => {
     const post = {
       id: 'p1',
+      organizationId: 'org-1', integrationId: 'int-1',
       content: 'Vote',
       campaignId: null,
       image: '[]',
@@ -275,7 +289,7 @@ describe('postSocial/postComment delete-after-claim guard', () => {
 
     const result = await activity.postSocial(
       { id: 'int-1', organizationId: 'org-1', providerIdentifier: 'x' } as any,
-      [{ id: 'p1', content: 'hi' } as any]
+      [{ id: 'p1', organizationId: 'org-1', integrationId: 'int-1', content: 'hi' } as any]
     );
 
     expect(isDeleted).toHaveBeenCalledWith('p1');
@@ -295,7 +309,7 @@ describe('postSocial/postComment delete-after-claim guard', () => {
       'root-release-id',
       undefined,
       { id: 'int-1', organizationId: 'org-1', providerIdentifier: 'x' } as any,
-      [{ id: 'p2', content: 'comment' } as any]
+      [{ id: 'p2', organizationId: 'org-1', integrationId: 'int-1', content: 'comment' } as any]
     );
 
     expect(isDeleted).toHaveBeenCalledWith('p2');

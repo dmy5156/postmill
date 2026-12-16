@@ -390,3 +390,13 @@ enforcement point (exact file/symbol). Cross-refs: `agents/backend.md`,
 - [ ] No secrets/PII in Sentry breadcrumbs, logs, or stored errors.
 - [ ] New gated routes chose the right gate(s): `@CheckPolicies` (402) and/or `@RequirePermission` (403); `isSuperAdmin` not treated as a billing bypass.
 - [ ] Channel credential changes keep org-config-wins order and channels-only env fallback.
+
+## CreatorKit tenant boundaries
+
+Use AuthContextResolver for cookie and WebSocket sessions. A missing selector may choose the first active membership. An explicit selection must match an active membership. Reject conflicting header and cookie values. Workspace listing, switching and logout are recovery paths. Switching validates the destination independently. A workspace error must leave the login cookie intact.
+
+API keys and OAuth grants require an activated principal and an enabled membership with a role in the issuing workspace. Apply decorated permission and plan checks independently for all credential types. Credential users do not inherit platform administrator bypass. Do not cache effective permissions across requests. New AI actions must declare their resource permission.
+
+Support uses a signed grant bound to actor, membership and workspace for 15 minutes. Write the audit record before sending cookies. The target acts with their own organization role, without platform privileges. Do not log grants or forward them outside internal backend calls. Old raw impersonation cookies are invalid. Log out to clear them.
+
+Require organization and resource IDs together for child records, file access, queued work, previews and exports. Re-read a live channel before provider dispatch. Include workspace identity in cache keys and workspace plus user identity in Designer session rooms. Restart socket instances together during rollout to avoid mixing room formats.

@@ -66,3 +66,12 @@ describe('checkAuth — MCP auth wrapper unwrapping', () => {
     expect(JSON.parse(requestContext.get('access')!)).toEqual({ mode: 'headless' });
   });
 });
+
+it('rejects conflicting tool workspaces before updating the request context', () => {
+  vi.mocked(storage.getAuth).mockReturnValue({ id: 'a' } as any);
+  const requestContext = new FakeRequestContext();
+  expect(() => checkAuth({}, {
+    requestContext, mcp: { extra: { authInfo: { org: { id: 'b' } } } },
+  })).toThrow('Conflicting agent identity');
+  expect(requestContext.get('organization')).toBeUndefined();
+});

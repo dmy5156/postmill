@@ -1,3 +1,4 @@
+import { credentialRole } from '@postmill-ai/helpers/auth/tenant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { FeatureFlagsService } from '@postmill-ai/nestjs-libraries/feature-flags';
@@ -324,11 +325,13 @@ export const startMcp = async (app: INestApplication) => {
   const resolveAuthContext = async (token: string): Promise<ResolvedMcpAuth | null> => {
     if (token.startsWith('pos_')) {
       const authorization = await oauthService.getOrgByOAuthToken(token);
-      if (!authorization) return null;
+      const role = credentialRole(authorization);
+      if (!authorization || !role) return null;
       return {
         auth: authorization.organization,
-        userId: (authorization as any).user?.id,
-        scopes: mapPersistedScopes((authorization as any).scope),
+        userId: authorization.user.id,
+        role,
+        scopes: role === 'viewer' ? DEFAULT_MCP_SCOPES : mapPersistedScopes(authorization.scope),
       };
     }
     // Not password storage: deterministic digest of a high-entropy CSPRNG API
@@ -336,12 +339,8 @@ export const startMcp = async (app: INestApplication) => {
     const hash = createHash('sha256').update(token).digest('hex');
     const apiKey = await apiKeysService.findActiveByHash(hash);
     if (!apiKey) return null;
-    const userOrg = apiKey.user.organizations?.find(
-      (o) => o.organizationId === apiKey.organizationId,
-    );
-    const role =
-      userOrg?.roleRef?.key ??
-      (apiKey.user.isSuperAdmin ? 'owner' : 'member');
+    const role = credentialRole(apiKey);
+    if (!role) return null;
     const scopes =
       role === 'owner' || role === 'admin'
         ? ORG_API_KEY_MCP_SCOPES
@@ -719,12 +718,11 @@ export const startMcp = async (app: INestApplication) => {
       res.status(401).json({ error: 'unauthorized', error_description: 'Invalid API Key' });
       return;
     }
-    const userOrg = apiKey.user.organizations?.find(
-      (o) => o.organizationId === apiKey.organizationId,
-    );
-    const role =
-      userOrg?.roleRef?.key ??
-      (apiKey.user.isSuperAdmin ? 'owner' : 'member');
+    const role = credentialRole(apiKey);
+    if (!role) {
+      res.status(403).send('Workspace unavailable');
+      return;
+    }
     req.auth = { org: apiKey.organization, userId: apiKey.user.id, role };
 
     // NOTE: The raw API key from the URL param is passed as `Bearer ${id}` to
@@ -832,12 +830,11 @@ export const startMcp = async (app: INestApplication) => {
       res.status(401).json({ error: 'unauthorized', error_description: 'Invalid API Key' });
       return;
     }
-    const sseUserOrg = apiKey.user.organizations?.find(
-      (o) => o.organizationId === apiKey.organizationId,
-    );
-    const sseRole =
-      sseUserOrg?.roleRef?.key ??
-      (apiKey.user.isSuperAdmin ? 'owner' : 'member');
+    const sseRole = credentialRole(apiKey);
+    if (!sseRole) {
+      res.status(403).send('Workspace unavailable');
+      return;
+    }
     req.auth = { org: apiKey.organization, userId: apiKey.user.id, role: sseRole };
 
     const authResult = await scopeStrategy.authenticate({

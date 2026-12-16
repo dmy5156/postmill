@@ -3,9 +3,13 @@ import { customFetch } from '@postmill-ai/helpers/utils/custom.fetch.func';
 
 export const internalFetch = async (url: string, options: RequestInit = {}) => {
   const cookieStore = await cookies();
+  const support = cookieStore.get('impersonate')?.value;
   return customFetch(
     { baseUrl: process.env.BACKEND_INTERNAL_URL! },
     cookieStore?.get('auth')?.value!,
     cookieStore?.get('showorg')?.value!
-  )(url, options);
+  )(url, support ? {
+    ...options,
+    headers: { ...Object.fromEntries(new Headers(options.headers).entries()), impersonate: support },
+  } : options);
 };
