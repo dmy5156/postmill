@@ -1,3 +1,4 @@
+import { limitedWrite } from '../subscriptions/quota';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { SaveMediaInformationDto } from '@postmill-ai/nestjs-libraries/dtos/file/save.media.information.dto';
@@ -194,7 +195,7 @@ export class FileRepository {
       ...(ownedFolderId ? { folder: { connect: { id: ownedFolderId } } } : {}),
     };
 
-    return this._file.model.file.create({
+    return limitedWrite(this._file, org, 'storage_gb', db => db.file.create({
       data,
       select: {
         id: true,
@@ -205,7 +206,7 @@ export class FileRepository {
         alt: true,
         folderId: true,
       },
-    });
+    }));
   }
 
   async saveGeneratedMedia(
@@ -220,7 +221,7 @@ export class FileRepository {
     },
   ) {
     const ownedFolderId = await this._resolveOwnedFolderId(org, data.folderId);
-    return this._file.model.file.create({
+    return limitedWrite(this._file, org, 'storage_gb', db => db.file.create({
       data: {
         organization: { connect: { id: org } },
         name: data.name,
@@ -241,7 +242,7 @@ export class FileRepository {
         type: true,
         folderId: true,
       },
-    });
+    }));
   }
 
   getFileById(org: string, id: string) {

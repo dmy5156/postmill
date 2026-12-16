@@ -1,3 +1,4 @@
+import { mergeEffectiveLimits } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/effective.limits';
 import { AgentToolInterface } from '@postmill-ai/nestjs-libraries/chat/agent.tool.interface';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -68,11 +69,10 @@ export class IntegrationSchedulePostTool implements AgentToolInterface {
         organizationId
       );
     const tier = subscription?.subscriptionTier || 'FREE';
-    const limit = pricing[tier]?.posts_per_month ?? 0;
+    const limit = mergeEffectiveLimits(pricing[tier] || pricing.FREE, subscription).posts_per_month;
 
     const createdAt =
-      (await this._subscriptionService.getSubscription(organizationId))
-        ?.createdAt ||
+      subscription?.createdAt ||
       orgCreatedAt ||
       new Date();
     const totalMonthPast = Math.abs(dayjs(createdAt).diff(dayjs(), 'month'));

@@ -105,3 +105,12 @@ describe('payments env', () => {
     expect(publicPaymentsConfig({})).toEqual({ enabled: false, defaultProvider: null, providers: [] });
   });
 });
+
+it('keeps SaaS limits active without exposing incomplete checkout providers', () => {
+  const env = { CREATORKIT_SAAS: 'true' };
+  expect(billingEnabled(env)).toBe(true);
+  expect(configuredPaymentProviders({ ...env, STRIPE_PUBLISHABLE_KEY: 'pk' })).toEqual([]);
+  expect(publicPaymentsConfig({ ...env, ...stripe, STRIPE_SECRET_KEY: ' ' }).enabled).toBe(false);
+  expect(configuredPaymentProviders({ ...env, ...stripe })).toEqual(['stripe']);
+  expect(() => billingEnabled({ CREATORKIT_SAAS: 'typo' })).toThrow();
+});

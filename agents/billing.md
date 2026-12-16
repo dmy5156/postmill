@@ -8,7 +8,27 @@ member allowed?" — see `agents/backend.md` / `agents/security.md`). Sibling do
 
 ## The billing master switch
 
-Billing is **on iff at least one payment provider is configured** — `billingEnabled()` from
+Set `CREATORKIT_SAAS=true` on the API, frontend and all workers together.
+This keeps limits active even without checkout. A provider needs every required
+key. A workspace without verified coverage uses FREE without a synthetic
+subscription row. The sandbox limits in `subscriptions/pricing.ts` require
+operator review before launch. The public checkout catalog excludes FREE.
+
+Before enabling SaaS on an existing installation, deploy the additive migration
+and regenerate Prisma. Keep the switch off during reconciliation. Compare active
+memberships, including TEAM, against authoritative provider records. Match the
+workspace, provider, customer, subscription reference, purchase identifier and
+tier. Reconcile paid memberships with verified events and check coverageRef,
+verifiedAt, paidThrough and coverageStatus. Verify historical lifetime agreements
+individually. Never infer a paid period from createdAt or updatedAt. Review all
+unverified records before cutover or those customers will receive FREE limits.
+Scheduled cancellations retain access until the earlier of cancelAt and paidThrough.
+A successful admin refund suspends the subscription pending reconciliation, even
+for a historical charge, because the common refund response lacks invoice periods.
+Reconcile external refunds separately where the provider sends no termination
+event. Test provider callbacks in a sandbox before enabling production traffic.
+
+With SaaS disabled (the default), billing follows provider configuration — `billingEnabled()` from
 `libraries/helpers/src/billing/payments.env.ts` (pure, reads `process.env` on every call, no
 cached config; for Stripe that is still just `STRIPE_PUBLISHABLE_KEY`). Never test a vendor key
 directly — a grep-guard spec fails the build on a raw `process.env.STRIPE_*` read outside the

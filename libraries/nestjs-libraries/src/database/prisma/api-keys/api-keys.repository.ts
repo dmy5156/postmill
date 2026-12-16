@@ -32,6 +32,8 @@ export class ApiKeysRepository {
               select: {
                 subscriptionTier: true,
                 totalChannels: true,
+                coverageStatus: true, verifiedAt: true, paidThrough: true,
+                cancelAt: true, deletedAt: true, gracePeriodEnd: true,
                 isLifetime: true,
               },
             },

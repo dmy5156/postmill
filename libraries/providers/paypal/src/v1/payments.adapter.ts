@@ -558,6 +558,7 @@ export class PaypalPaymentsAdapter implements PaymentsCapability {
       identifier,
       providerSubscriptionRef: sub.id,
       isTrialing,
+      expiresAt: sub.billing_info?.next_billing_time ? new Date(sub.billing_info.next_billing_time) : null,
       cancelAt,
       pendingTier: null,
     };

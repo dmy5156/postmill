@@ -249,6 +249,10 @@ model Subscription {
   id                String           @id @default(cuid())
   organizationId    String           @unique
   subscriptionTier  SubscriptionTier
+  coverageStatus    String           @default("unverified")
+  paidThrough       DateTime?
+  verifiedAt        DateTime?
+  coverageRef       String?
   identifier        String?
   cancelAt          DateTime?
   period            String          @default("MONTHLY")
@@ -1709,6 +1713,7 @@ enum State {
 }
 
 enum SubscriptionTier {
+  FREE
   STARTER
   PRO
   TEAM

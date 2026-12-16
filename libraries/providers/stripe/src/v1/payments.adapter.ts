@@ -212,6 +212,8 @@ export class StripePaymentsAdapter implements PaymentsCapability {
       identifier: md.uniqueId,
       providerSubscriptionRef: sub.id,
       // Historical semantics: anything but `active` is treated as trialing.
+      expiresAt: sub.items?.data?.[0]?.current_period_end
+        ? new Date(sub.items.data[0].current_period_end * 1000) : null,
       isTrialing: sub.status !== 'active',
       cancelAt: sub.cancel_at ? new Date(sub.cancel_at * 1000) : null,
       pendingTier: (md.pendingTier as PaymentsTier) || null,

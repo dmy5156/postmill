@@ -148,6 +148,19 @@ describe('PermissionsService — subscription matrix', () => {
     vi.clearAllMocks();
   });
 
+  it('uses FREE limits with missing or partial SaaS config and no verified payment', async () => {
+    vi.stubEnv('CREATORKIT_SAAS', 'true');
+    try {
+      const { service, subscriptionService } = buildService();
+      expect((await service.getEffectiveLimits('org')).options).toEqual(pricing.FREE);
+      vi.stubEnv('STRIPE_PUBLISHABLE_KEY', 'pk_test');
+      subscriptionService.getSubscriptionByOrganizationId.mockResolvedValue(subscriptionFixture('AGENCY'));
+      expect((await service.getEffectiveLimits('org')).options).toEqual(pricing.FREE);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   describe('self-host (no Stripe)', () => {
     it('unlocks every section regardless of usage', async () => {
       delete process.env.STRIPE_PUBLISHABLE_KEY;

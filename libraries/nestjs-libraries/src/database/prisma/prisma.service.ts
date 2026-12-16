@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 
 /**
  * Build an optional `datasourceUrl` override that appends Prisma connection-pool
@@ -62,6 +62,10 @@ export class PrismaRepository<T extends keyof PrismaService> {
   public model: Pick<PrismaService, T>;
   constructor(private _prismaService: PrismaService) {
     this.model = this._prismaService;
+  }
+
+  transaction<R>(write: (tx: Prisma.TransactionClient) => Promise<R>) {
+    return this._prismaService.$transaction(write);
   }
 
   async $queryRaw<TResult = unknown>(query: TemplateStringsArray, ...values: any[]): Promise<TResult> {

@@ -9,6 +9,6 @@ const KERNEL_TIERS: Record<PaymentsTier, true> = { STARTER: true, PRO: true, TEA
 
 describe('payments tier union ↔ pricing.ts', () => {
   it('names exactly the plans in pricing.ts', () => {
-    expect(Object.keys(KERNEL_TIERS).sort()).toEqual(Object.keys(pricing).sort());
+    expect(Object.keys(KERNEL_TIERS).sort()).toEqual(Object.keys(pricing).filter(k => k !== 'FREE').sort());
   });
 });

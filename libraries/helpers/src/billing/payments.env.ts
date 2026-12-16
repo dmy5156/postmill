@@ -71,7 +71,15 @@ export function isPaymentProviderId(value: string): value is PaymentProviderId {
 
 type Env = Record<string, string | undefined>;
 
+export function saasMode(env: Env = process.env): boolean {
+  const value = env.CREATORKIT_SAAS?.trim().toLowerCase();
+  if (!value || value === 'false') return false;
+  if (value !== 'true') throw new Error('CREATORKIT_SAAS must be true or false');
+  return true;
+}
+
 export function isPaymentProviderConfigured(id: PaymentProviderId, env: Env = process.env): boolean {
+  if (saasMode(env)) return PAYMENT_PROVIDER_ENV[id].required.every(key => !!env[key]?.trim());
   return !!env[PAYMENT_PROVIDER_ENV[id].enabledBy];
 }
 
@@ -80,9 +88,9 @@ export function configuredPaymentProviders(env: Env = process.env): PaymentProvi
   return PAYMENT_PROVIDER_IDS.filter((id) => isPaymentProviderConfigured(id, env));
 }
 
-/** Billing master switch: at least one payment provider is configured. */
+/** SaaS enforces quotas independently of checkout readiness. */
 export function billingEnabled(env: Env = process.env): boolean {
-  return configuredPaymentProviders(env).length > 0;
+  return saasMode(env) || configuredPaymentProviders(env).length > 0;
 }
 
 /** `required` keys that are missing although the provider is enabled — surfaced as a boot warning. */

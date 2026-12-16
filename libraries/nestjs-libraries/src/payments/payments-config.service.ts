@@ -29,7 +29,7 @@ export class PaymentsConfigService implements OnModuleInit {
   onModuleInit() {
     const configured = configuredPaymentProviders();
     if (configured.length === 0) {
-      this._logger.log('No payment provider configured — billing is off (self-host mode).');
+      this._logger.log(billingEnabled() ? 'SaaS quotas active. Checkout unavailable.' : 'Self-host mode. Billing is off.');
       return;
     }
     for (const id of configured) {

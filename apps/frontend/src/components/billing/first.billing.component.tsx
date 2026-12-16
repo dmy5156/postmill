@@ -236,7 +236,7 @@ export const FirstBillingComponent = () => {
     }
   );
 
-  const price = useMemo(() => Object.entries(pricing), []);
+  const price = useMemo(() => Object.entries(pricing).filter(([key]) => key !== 'FREE'), []);
 
   return (
     <div className="blurMe flex flex-1 flex-col bg-newBgColorInner pb-[60px] mobile:pb-[100px]">

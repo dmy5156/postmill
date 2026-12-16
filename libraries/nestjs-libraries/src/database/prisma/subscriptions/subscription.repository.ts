@@ -1,3 +1,4 @@
+import { entitled, verifiedCoverage } from './coverage';
 import { Injectable } from '@nestjs/common';
 import {
   PrismaRepository,
@@ -27,13 +28,10 @@ export class SubscriptionRepository {
     });
   }
 
-  getSubscriptionByOrganizationId(organizationId: string) {
-    return this._subscription.model.subscription.findFirst({
-      where: {
-        organizationId,
-        deletedAt: null,
-      },
-    });
+  async getSubscriptionByOrganizationId(organizationId: string) {
+    return entitled(await this._subscription.model.subscription.findFirst({
+      where: { organizationId, deletedAt: null },
+    }));
   }
 
   getCustomerIdByOrgId(organizationId: string) {
@@ -115,8 +113,12 @@ export class SubscriptionRepository {
     cancelAt: number | null,
     code?: string,
     org?: { id: string },
-    provider = 'stripe'
+    provider = 'stripe',
+    evidence?: ReturnType<typeof verifiedCoverage>
   ) {
+    const coverage = evidence ?? {
+      verifiedAt: null, paidThrough: null, coverageRef: null, coverageStatus: 'unverified',
+    };
     const findOrg =
       org || (await this.getOrganizationByCustomerId(customerId, provider))!;
 
@@ -134,6 +136,7 @@ export class SubscriptionRepository {
           : {}),
       },
       update: {
+        ...coverage,
         subscriptionTier: billing,
         totalChannels,
         period,
@@ -145,6 +148,7 @@ export class SubscriptionRepository {
       },
       create: {
         organizationId: findOrg.id,
+        ...coverage,
         subscriptionTier: billing,
         isLifetime: !!code,
         totalChannels,
@@ -185,6 +189,13 @@ export class SubscriptionRepository {
       include: {
         organization: true,
       },
+    });
+  }
+
+  updateCoverage(orgId: string, provider: string, ref: string | null, data: Partial<ReturnType<typeof verifiedCoverage>>) {
+    return this._subscription.model.subscription.updateMany({
+      where: { organizationId: orgId, provider, coverageRef: ref, deletedAt: null },
+      data,
     });
   }
 

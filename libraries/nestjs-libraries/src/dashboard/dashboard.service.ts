@@ -1,3 +1,4 @@
+import { baselineTier } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { Injectable, Logger } from '@nestjs/common';
 import { Organization, User } from '@prisma/client';
 import dayjs from 'dayjs';
@@ -381,7 +382,7 @@ export class DashboardService {
 
     return {
       billingEnabled: true,
-      tier: subscription?.subscriptionTier || 'STARTER',
+      tier: subscription?.subscriptionTier || baselineTier(),
       byoStorageActive,
       limits: {
         postsPerMonth: options.posts_per_month,

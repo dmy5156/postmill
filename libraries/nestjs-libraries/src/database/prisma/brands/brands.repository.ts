@@ -1,3 +1,4 @@
+import { limitedWrite } from '../subscriptions/quota';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { BrandProfileWrite, pickBrandProfileWrite } from '@postmill-ai/nestjs-libraries/brands/brand-kit';
@@ -42,7 +43,7 @@ export class BrandsRepository {
 
   createBrand(organizationId: string, data: BrandProfileWrite & { name: string }) {
     const values = pickBrandProfileWrite(data);
-    return this._aiBrandProfile.model.aIBrandProfile.create({
+    return limitedWrite(this._aiBrandProfile, organizationId, 'brand_kits', db => db.aIBrandProfile.create({
       data: {
         ...values,
         organizationId,
@@ -57,7 +58,7 @@ export class BrandsRepository {
         assets: values.assets ?? [],
         enforcement: values.enforcement ?? {},
       },
-    });
+    }));
   }
 
   async updateBrand(
@@ -145,9 +146,9 @@ export class BrandsRepository {
       // Fonts live on the org's default profile — an org with zero profiles
       // used to get a silent no-op here (the upload "succeeded" and vanished).
       // Create the default profile, named like the AI-settings upsert does.
-      brand = await this._aiBrandProfile.model.aIBrandProfile.create({
+      brand = await limitedWrite(this._aiBrandProfile, organizationId, 'brand_kits', db => db.aIBrandProfile.create({
         data: { organizationId, name: 'Default Brand', isDefault: true },
-      });
+      }));
     }
     // Identity is (family, weight, italic), not the row. Re-uploading a weight
     // used to append a second entry for it, and which of the two the renderers
