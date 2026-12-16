@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { forwardRef, Injectable, Logger, Optional, Inject, HttpException, NotFoundException } from '@nestjs/common';
 import { OrgMediaProviderSettingsRepository } from '@postmill-ai/nestjs-libraries/database/prisma/media-providers/org-media-provider-settings.repository';
 import { EncryptionService } from '@postmill-ai/nestjs-libraries/encryption/encryption.service';
@@ -186,6 +187,7 @@ export class OrgMediaProviderSettingsService {
       enabled?: boolean;
     },
   ) {
+    await assertAi(orgId);
     this._requireAdapter(identifier);
 
     // 3.2 (review): the same write-time SSRF gate as the AI settings route. For
@@ -397,6 +399,7 @@ export class OrgMediaProviderSettingsService {
    * the prior Primary's `isActive` and sets this one (enable-many + one Primary).
    */
   async setActive(orgId: string, identifier: string, version?: string) {
+    await assertAi(orgId);
     const resolvedVersion =
       version ?? this._resolution.latestActiveVersion('media', identifier) ?? 'v1';
     // Use a credential check that IGNORES the enabled flag — setActive is itself
@@ -531,6 +534,7 @@ export class OrgMediaProviderSettingsService {
     identifier: string,
     credentials?: Record<string, string>,
   ) {
+    await assertAi(orgId);
     if (credentials) {
       const adapter = this._resolution.resolveMedia(identifier, {
         credentials,

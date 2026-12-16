@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   BadRequestException,
   forwardRef,
@@ -161,6 +162,7 @@ export class OrgAiSettingsService {
       version?: string;
     },
   ) {
+    await assertAi(orgId);
     const adapter = this._resolveAdapter(identifier, data.version);
     if (!adapter) {
       throw new BadRequestException('Unknown provider');
@@ -234,6 +236,7 @@ export class OrgAiSettingsService {
   }
 
   async setActive(orgId: string, identifier: string, version?: string) {
+    await assertAi(orgId);
     const resolvedVersion = this._resolveVersion(identifier, version);
     const config = await this._repository.getByIdentifier(orgId, identifier, resolvedVersion);
     if (!config) {
@@ -304,6 +307,7 @@ export class OrgAiSettingsService {
     identifier: string,
     credentials?: Record<string, string>,
   ) {
+    await assertAi(orgId);
     const adapter = this._resolveAdapter(identifier);
     if (!adapter) {
       throw new BadRequestException('Unknown provider');

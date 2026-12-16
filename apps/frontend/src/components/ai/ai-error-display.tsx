@@ -15,12 +15,16 @@ interface AiErrorDisplayProps {
 }
 
 const ERROR_TYPE_MAP: Record<string, string> = {
+  AI_UPGRADE_REQUIRED: 'ai_upgrade_required',
+  AI_FORBIDDEN: 'ai_forbidden',
   'BudgetExceeded': 'ai_budget_exceeded_message',
   'GuardrailViolation': 'ai_guardrail_violation_message',
   'CapabilityNotAvailable': 'ai_capability_not_available_message',
 };
 
 const DEFAULT_MESSAGES: Record<string, string> = {
+  ai_upgrade_required: 'AI requires an active paid plan.',
+  ai_forbidden: 'You do not have permission to use AI in this workspace.',
   'ai_budget_exceeded_message': 'Your organization\'s AI budget cap has been reached. Adjust it in Settings → AI → LLM Providers.',
   'ai_guardrail_violation_message': 'This request was blocked by a content policy',
   'ai_capability_not_available_message': 'Image generation isn\'t available on the current AI provider',
@@ -73,7 +77,7 @@ export const AiErrorDisplay: FC<AiErrorDisplayProps> = ({ error, onDismiss }) =>
   if (typeof error === 'string') {
     rawMessage = error;
   } else if (error && typeof error === 'object') {
-    errorType = error.error;
+    errorType = error.code ?? error.error;
     rawMessage = error.message;
   }
 

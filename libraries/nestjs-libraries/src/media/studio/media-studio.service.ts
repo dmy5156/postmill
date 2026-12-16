@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
 import { AIMediaJob } from '@prisma/client';
 import { OrgMediaProviderSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/media-providers/org-media-provider-settings.service';
@@ -63,6 +64,7 @@ export class MediaStudioService {
   // every render's status poll must not re-hit the provider's /models endpoint. Returns []
   // when the adapter exposes no catalog (the descriptor's static options then apply).
   async listModels(orgId: string, provider: string, operation: MediaOperation, version?: string): Promise<MediaModelOption[]> {
+    await assertAi(orgId);
     const cacheKey = `studio:models:${provider}:${operation}:${orgId}:${version ?? 'default'}`;
     const cached = await this._redis.get(cacheKey).catch(() => null);
     if (cached) {
@@ -151,6 +153,7 @@ export class MediaStudioService {
     provider: string,
     params: StudioGenerateParams,
   ): Promise<{ jobId: string }> {
+    await assertAi(orgId);
     // 1.7: block a provider the org has disabled (explicit `enabled:false` row) —
     // including the universal-credential providers whose AI-key fallback would
     // otherwise keep billing after the org disabled media to stop spend.
@@ -219,6 +222,7 @@ export class MediaStudioService {
     };
 
     try {
+      await assertAi(orgId);
       if (params.operation === 'image') {
         const result = await adapter.generateImage(promptStr, options);
         const url = result.image || result.images?.[0];

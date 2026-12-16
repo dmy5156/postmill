@@ -7,10 +7,12 @@ import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
 import { useToaster } from '@postmill-ai/react/toaster/toaster';
 import { useModals } from '@postmill-ai/frontend/components/layout/new-modal';
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import { AiErrorDisplay } from '@postmill-ai/frontend/components/ai/ai-error-display';
 
 const AiBestTimeModal: FC<{ close: () => void }> = (props) => {
   const { close } = props;
+  const user = useUser();
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
@@ -55,6 +57,10 @@ const AiBestTimeModal: FC<{ close: () => void }> = (props) => {
       setLoading(false);
     }
   }, [fetch, t]);
+
+  if (user?.saasMode && !user.paidCoverage) {
+    return <AiErrorDisplay error={{ code: 'AI_UPGRADE_REQUIRED' }} />;
+  }
 
   return (
     <div className="flex flex-col gap-[16px]">

@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { ioRedis } from '@postmill-ai/nestjs-libraries/redis/redis.service';
@@ -108,6 +109,7 @@ export class SemanticCacheService {
    * `semantic` is on AND an embedding model is available — otherwise it is skipped silently.
    */
   async get(orgId: string | undefined, scope: AIScope | string, prompt: string): Promise<string | null> {
+    await assertAi(orgId);
     const settings = await this._getSettings();
     if (!settings.enabled) return null;
 

@@ -1,3 +1,6 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   forwardRef,
   Inject,
@@ -55,6 +58,8 @@ const dallePrompt = z.object({
 
 @Injectable()
 export class AutopostService {
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
+
   constructor(
     private _autopostsRepository: AutopostRepository,
     @Inject(forwardRef(() => IntegrationService))
@@ -230,6 +235,7 @@ export class AutopostService {
 
     const orgId = state.integrations[0]?.organizationId;
 
+    await assertAi(orgId, 'autopost');
     const langModel = await this._aiModelProvider.langchainModel('utility', orgId);
     const structuredOutput = langModel.withStructuredOutput(generateContent);
     const { socialMediaPostContent } = await ChatPromptTemplate.fromTemplate(
@@ -260,6 +266,7 @@ export class AutopostService {
   async generatePicture(state: WorkflowChannelsState) {
     const orgId = state.integrations[0]?.organizationId;
 
+    await assertAi(orgId, 'autopost');
     const langModel = await this._aiModelProvider.langchainModel('utility', orgId);
     const structuredOutput = langModel.withStructuredOutput(dallePrompt);
     const { generatedTextToBeSentToDallE } =
@@ -339,6 +346,11 @@ export class AutopostService {
   }
 
   async startAutopost(id: string, organizationId: string) {
+    const execute = () => this.executeAutopost(id, organizationId);
+    return saasMode() ? this.paidAi.worker(organizationId, 'autopost', execute) : execute();
+  }
+
+  private async executeAutopost(id: string, organizationId: string) {
     const getPost = await this._autopostsRepository.getAutopost(id, organizationId);
     if (!getPost || !getPost.active) {
       return;

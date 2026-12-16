@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   Controller,
   Get,
@@ -184,6 +185,7 @@ export class DashboardController {
 
   @Post('/brief')
   @RequirePermission('analytics', 'read')
+  @PaidAi('analytics:read')
   async generateBrief(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,

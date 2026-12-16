@@ -1,3 +1,4 @@
+import { assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   BadRequestException,
   forwardRef,
@@ -119,7 +120,13 @@ export class AiDefaultsService {
     // CopilotKit runtime handshake would fail. The frontend gates mounting
     // CopilotKit on this flag, so it must reflect actual agent resolution
     // (returns null on failure), not just the presence of an active row.
-    const agentReady = !!(await this._aiModelProvider.resolveConfigForScope('agent', orgId));
+    let agentReady = false;
+    try {
+      await assertAi(orgId);
+      agentReady = !!(await this._aiModelProvider.resolveConfigForScope('agent', orgId));
+    } catch (error) {
+      if (!(error instanceof AiAccessDenied)) throw error;
+    }
     // Never ship decrypted provider credentials to the client (#53). The active
     // provider's credentials stay server-side for model resolution only.
     const safeActive = active
@@ -173,6 +180,7 @@ export class AiDefaultsService {
   }
 
   async getModelDefaultsCatalog(orgId: string, category: string) {
+    await assertAi(orgId);
     const safeCategory = AI_MODEL_CATEGORIES.find((c) => c === category);
     if (!safeCategory) {
       throw new BadRequestException(`Invalid model category: ${category}`);
@@ -252,6 +260,7 @@ export class AiDefaultsService {
     category: string,
     orgId: string,
   ) {
+    await assertAi(orgId);
     try {
       const config = await this._orgAiSettings.getByIdentifier(orgId, candidate.providerId, candidate.version);
       const credentials = config?.credentials ?? {};

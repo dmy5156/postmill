@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
@@ -30,6 +31,7 @@ export class HeyGenController {
   @Get('/avatars')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   getAvatars(@GetOrgFromRequest() org: Organization) {
     return this._heygen.listAvatars(org.id);
   }
@@ -37,6 +39,7 @@ export class HeyGenController {
   @Get('/voices')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   getVoices(@GetOrgFromRequest() org: Organization) {
     return this._heygen.listVoices(org.id);
   }
@@ -44,6 +47,7 @@ export class HeyGenController {
   @Get('/translate-languages')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   getTranslateLanguages(@GetOrgFromRequest() org: Organization) {
     return this._heygen.listTranslateLanguages(org.id);
   }
@@ -69,6 +73,7 @@ export class HeyGenController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('media:create')
   createVideo(
     @Body() body: CreateAvatarVideoDto,
     @GetOrgFromRequest() org: Organization,
@@ -86,6 +91,7 @@ export class HeyGenController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('media:create')
   createTalkingPhoto(
     @Body() body: TalkingPhotoVideoDto,
     @GetOrgFromRequest() org: Organization,
@@ -105,6 +111,7 @@ export class HeyGenController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @PaidAi('media:create')
   createTts(
     @Body() body: TextToSpeechDto,
     @GetOrgFromRequest() org: Organization,
@@ -121,6 +128,7 @@ export class HeyGenController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('media:create')
   translate(
     @Body() body: TranslateVideoDto,
     @GetOrgFromRequest() org: Organization,

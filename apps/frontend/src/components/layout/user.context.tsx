@@ -24,6 +24,8 @@ export const UserContext = createContext<
   | (User & {
       orgId: string;
       tier: PlanInterface;
+      saasMode?: boolean;
+      paidCoverage?: boolean;
       /** The member's AppRole reference for the current org (v3.8.10 RBAC). */
       role: string;
       totalChannels: number;

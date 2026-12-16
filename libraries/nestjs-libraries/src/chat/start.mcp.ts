@@ -1,3 +1,5 @@
+import { PaidAiAccess, assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { baselineTier } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { credentialRole } from '@postmill-ai/helpers/auth/tenant';
 import { INestApplication, Logger } from '@nestjs/common';
@@ -15,7 +17,7 @@ import { AiSettingsManager } from '@postmill-ai/nestjs-libraries/ai/ai-settings.
 import { IdempotencyFactory } from '@postmill-ai/nestjs-libraries/ai/governance/idempotency.factory';
 import { ioRedis } from '@postmill-ai/nestjs-libraries/redis/redis.service';
 import { resolveClientIp } from '@postmill-ai/nestjs-libraries/utils/client-ip';
-import { runWithContext } from './async.storage';
+import { runWithContext as runChat } from './async.storage';
 import { createOAuthMiddleware } from './oauth-middleware';
 import type { AuthStrategy, AuthResult, AuthContext } from '@reaatech/a2a-reference-auth';
 import { billingEnabled } from '@postmill-ai/helpers/billing/payments.env';
@@ -264,6 +266,10 @@ export function requireScopes(authResult: AuthResult, required: string[]): boole
 }
 
 export const startMcp = async (app: INestApplication) => {
+  const runWithContext = (ctx: Parameters<typeof runChat>[0], run: () => Promise<void>) =>
+    saasMode()
+      ? app.get(PaidAiAccess).member(ctx.auth.id, ctx.userId ?? '', 'posts:read', () => runChat(ctx, run), 'mcp')
+      : runChat(ctx, run);
   let agentDisabled = false;
   try {
     const flags = app.get(FeatureFlagsService, { strict: false });
@@ -997,13 +1003,25 @@ export const startMcp = async (app: INestApplication) => {
               return;
             }
 
-            await mediaServer.startHTTP({
+            const serve = () => mediaServer.startHTTP({
               url: new URL('/media-mcp', backendUrl),
               httpPath: '/media-mcp',
               options: { sessionIdGenerator: () => randomUUID(), enableJsonResponse: true },
               req: req as any,
               res: res as any,
             });
+            if (!saasMode()) return await serve();
+            const { org, userId } = (req as any).auth;
+            await app.get(PaidAiAccess).member(org.id, userId, 'media:create', async () => {
+              try {
+                await assertAi(org.id);
+              } catch (error) {
+                if (!(error instanceof AiAccessDenied)) throw error;
+                res.status(error.getStatus()).json(error.getResponse());
+                return;
+              }
+              await serve();
+            }, 'mcp');
           });
 
           logger.log('[startMcp] Media MCP server mounted at /media-mcp');

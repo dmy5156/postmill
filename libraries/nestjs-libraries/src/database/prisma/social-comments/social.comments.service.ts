@@ -1,3 +1,6 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   BadRequestException,
   Injectable,
@@ -60,6 +63,8 @@ export interface InboxFilterOptions {
 @Injectable()
 export class SocialCommentsService {
   private readonly _logger = new Logger(SocialCommentsService.name);
+
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
 
   constructor(
     private _socialCommentsRepository: SocialCommentsRepository,
@@ -648,6 +653,19 @@ export class SocialCommentsService {
    * will simply skip already-classified comments.
    */
   async classifyPostComments(orgId: string, post: Post & { integration: Integration }): Promise<void> {
+    if (!saasMode()) return this.classify(orgId, post);
+    if (post.organizationId !== orgId || post.integration.organizationId !== orgId) return;
+    return this.paidAi.worker(orgId, 'classification', async () => {
+      try {
+        await assertAi(orgId, 'classification');
+        await this.classify(orgId, post);
+      } catch (error) {
+        if (!(error instanceof AiAccessDenied)) throw error;
+      }
+    });
+  }
+
+  private async classify(orgId: string, post: Post & { integration: Integration }) {
     if (!this._defaultsResolution || !this._aiModelProvider) {
       return;
     }

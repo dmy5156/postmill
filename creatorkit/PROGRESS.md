@@ -4,7 +4,7 @@
 - [x] 02 Brand and ownership — DONE (local acceptance checks)
 - [x] 03 Tenant boundaries — DONE (focused local tests)
 - [x] 04 Free plan and fail-closed billing — DONE (focused local acceptance checks)
-- [ ] 05 Paid AI enforcement — TODO
+- [x] 05 Paid AI enforcement — DONE (focused local acceptance checks)
 - [ ] 06 Optional onboarding and free creator experience — TODO
 - [ ] 07 Credit wallet and metering — TODO
 - [ ] 08 Hybrid AI gateway — TODO
@@ -45,6 +45,14 @@
 - Node 24.22.3, pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 87. node --test creatorkit/*.test.mjs passed 25. Focused Vitest 4.1.11 passed 176 across nine suites covering permissions, public auth, payment tiers and events, subscription service, liveness, coverage, add-ons and quota. Real PostgreSQL registration, competing storage writes, rollback and verified upgrade passed. git diff --check passed.
 - Focused Vitest used temporary source aliases and stubs for unrelated injected dependencies. Full installation exceeded the file limit. A partial tsc check failed on missing modules, type declarations and incomplete provider exports. Run full CI and provider sandbox tests before release. Other quota dimensions share the lock but were not individually raced. Historical admin refunds conservatively suspend coverage. External refunds without a provider termination event require separate reconciliation.
 - Reconcile legacy memberships before enabling SaaS as documented in agents/billing.md. Phase 05 is next for AI enforcement across all entry points.
+
+### 05 Paid AI enforcement
+
+- Based on 78e19aa in dmy5156/postmill. Updated apps/backend/src/{app.module.ts,services/ai,api/routes,api/gateways,public-api/routes/v1}, apps/frontend/src/components/{ai,layout,launches}, libraries/nestjs-libraries/src/{ai,agent,chat,comms,database/prisma,inngest/activities,media} and agents/security.md.
+- Added a shared SaaS access policy and 80 paid HTTP handler annotations. Recheck active membership, permissions and coverage at execution, including model handles, tools, Designer socket mutations, BYOK tests, RAG, media adapters and background work. Retained self-host behavior, saved output reads, key deletion and non-AI rendering. Added upgrade messaging for the composer and shared AI errors.
+- Node 24.22.3 and pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 87. node --test creatorkit/*.test.mjs passed 25. Focused Vitest 4.1.11 passed 125 in seven suites covering paid-access, paid-access.int-spec, paid-ai.interceptor, tool-firewall, ai-designer.gateway, org-rbac.guard and chat/auth.context. Tests include zero-dispatch service probes, a direct route interceptor, a mocked Redis worker after expiry and real membership revocation, permission and coverage checks on disposable PostgreSQL. git diff --check passed.
+- tsc -p /tmp/p5 passed for the policy and interceptor with strict settings and Prisma 6.5. The partial workspace install still lacks dependencies. A broader isolated type check failed on missing modules and incomplete provider types. Vitest used temporary source aliases and stubs for unrelated imports and injected services. No live provider calls. The service matrix does not exercise every route over HTTP. Run full CI, browser, transport and provider sandbox tests before rollout.
+- Phase 06 is next for optional onboarding and the free creator experience.
 
 ## External approvals pending
 

@@ -1,3 +1,4 @@
+import { assertToolAccess } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { TelemetryService } from '@postmill-ai/nestjs-libraries/ai/governance/telemetry.service';
@@ -119,6 +120,7 @@ export class ToolFirewallService {
     return {
       ...tool,
       execute: async (...args: any[]) => {
+        await assertToolAccess(toolName);
         const input = args?.[0]?.context ?? args?.[0];
         const verdict = this.check(toolName, input);
         if (!verdict.allowed) {

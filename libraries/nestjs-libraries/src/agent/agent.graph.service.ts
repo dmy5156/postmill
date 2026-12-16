@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   BaseMessage,
@@ -160,6 +161,7 @@ export class AgentGraphService {
     });
 
   private async _getModel(orgId: string) {
+    await assertAi(orgId);
     return this._aiModelProvider.langchainModel('generator', orgId);
   }
 
@@ -410,6 +412,7 @@ export class AgentGraphService {
   }
 
   async start(orgId: string, body: GeneratorDto) {
+    await assertAi(orgId);
     // Resolve the run's primary provider once so the gate targets the right cap.
     // null (AI off) → the run fails at the first model call anyway.
     const cfg = await this._aiModelProvider.resolveConfigForScope('generator', orgId);

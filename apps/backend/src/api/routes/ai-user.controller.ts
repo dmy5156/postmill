@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   Body,
   Controller,
@@ -362,6 +363,7 @@ export class AiUserController {
   @Post('/media')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('media', 'create')
+  @PaidAi('posts:create')
   async createMediaJob(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
@@ -470,6 +472,7 @@ export class AiUserController {
 
   @Get('/search')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @PaidAi('posts:create')
   async search(
     @GetOrgFromRequest() org: Organization,
     @Query() query: SearchQueryDto,
@@ -491,6 +494,7 @@ export class AiUserController {
   @Post('/hashtags')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async generateHashtags(
     @GetOrgFromRequest() org: Organization,
     @Body() body: HashtagsDto,
@@ -543,6 +547,7 @@ Include a mix of popular and niche hashtags. Return only the hashtags array.`;
   @Post('/comment-reply')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async draftCommentReply(
     @GetOrgFromRequest() org: Organization,
     @Body() body: CommentActionDto,
@@ -642,6 +647,7 @@ Draft a friendly, professional reply from the social media manager's perspective
   @Post('/best-time')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('analytics', 'read')
+  @PaidAi('posts:create')
   async bestTimeToPost(@GetOrgFromRequest() org: Organization) {
     try {
       const context = await this._analyticsService.getBestTimeAnalyticsContext(
@@ -718,6 +724,7 @@ Draft a friendly, professional reply from the social media manager's perspective
   @Post('/repurpose')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async repurposeContent(
     @GetOrgFromRequest() org: Organization,
     @Body() body: RepurposeDto,
@@ -791,6 +798,7 @@ Return exactly ${body.platforms.length} results, one per requested platform.`;
   @Post('/compliance')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async checkCompliance(
     @GetOrgFromRequest() org: Organization,
     @Body() body: ComplianceCheckDto,
@@ -834,6 +842,7 @@ Return exactly ${body.platforms.length} results, one per requested platform.`;
   @Post('/translate')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async translateContent(
     @GetOrgFromRequest() org: Organization,
     @Body() body: TranslateDto,
@@ -883,6 +892,7 @@ For each locale, provide an accurate translation that preserves the meaning, ton
   @Post('/brand-memory/index')
   @RequirePermission('ai-config', 'update')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('posts:create')
   async indexBrandMemory(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
@@ -909,6 +919,7 @@ For each locale, provide an accurate translation that preserves the meaning, ton
   @Post('/brand-memory/search')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @RequirePermission('brands', 'read')
+  @PaidAi('posts:create')
   async searchBrandMemory(
     @GetOrgFromRequest() org: Organization,
     @Body() body: BrandMemorySearchDto,
@@ -934,6 +945,7 @@ For each locale, provide an accurate translation that preserves the meaning, ton
   @Post('/variants')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async generateVariants(
     @GetOrgFromRequest() org: Organization,
     @Body() body: VariantsDto,
@@ -1004,6 +1016,7 @@ Choose ${count} distinct tones from options like: professional, casual, humorous
   @Post('/suggest')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @RequirePermission('posts', 'create')
+  @PaidAi('posts:create')
   async suggestCompletion(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,

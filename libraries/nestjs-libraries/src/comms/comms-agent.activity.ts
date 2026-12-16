@@ -1,3 +1,6 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { RequestContext } from '@mastra/core/di';
 import { randomUUID } from 'node:crypto';
@@ -64,6 +67,8 @@ const ERROR_REPLY =
 export class CommsAgentActivity {
   private readonly _logger = new Logger(CommsAgentActivity.name);
 
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
+
   constructor(
     private _budgetService: BudgetService,
     private _mastraService: MastraService,
@@ -84,6 +89,20 @@ export class CommsAgentActivity {
     externalThreadKey: string;
     text: string;
   }): Promise<CommsAgentReply> {
+    const execute = () => this.authorizedGenerateReply(params);
+    if (!saasMode()) return execute();
+    return this.paidAi.member(params.orgId, params.userId, 'posts:create', async () => {
+      try {
+        await assertAi(params.orgId);
+        return await execute();
+      } catch (error) {
+        if (!(error instanceof AiAccessDenied)) throw error;
+        return { text: 'AI access is unavailable for this workspace.', threadId: this.threadId(params.linkId, params.externalThreadKey) };
+      }
+    });
+  }
+
+  private async authorizedGenerateReply(params: Parameters<CommsAgentActivity['generateReply']>[0]) {
     const { orgId, userId, linkId, externalThreadKey, text } = params;
     const threadId = this.threadId(linkId, externalThreadKey);
 
@@ -171,6 +190,20 @@ export class CommsAgentActivity {
     threadId: string;
     pending: PendingAction;
   }): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+    const execute = () => this.authorizedRunConfirmedAction(params);
+    if (!saasMode()) return execute();
+    return this.paidAi.member(params.orgId, params.userId, 'posts:create', async () => {
+      try {
+        await assertAi(params.orgId);
+        return await execute();
+      } catch (error) {
+        if (!(error instanceof AiAccessDenied)) throw error;
+        return { ok: false, error: 'AI access denied' };
+      }
+    });
+  }
+
+  private async authorizedRunConfirmedAction(params: Parameters<CommsAgentActivity['runConfirmedAction']>[0]) {
     const { orgId, userId, linkId, threadId, pending } = params;
 
     if (pending.orgId !== orgId || pending.userId !== userId || pending.linkId !== linkId) {

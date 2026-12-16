@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { randomBytes } from 'crypto';
@@ -419,6 +420,7 @@ export class AiMediaService {
   }
 
   private async _assertMediaBudget(orgId: string | undefined, providerId: string): Promise<void> {
+    await assertAi(orgId);
     if (!this._budget) return;
     const check = await this._budget.checkBudget('media', orgId, providerId);
     if (!check.allowed) {
@@ -443,6 +445,7 @@ export class AiMediaService {
     orgId: string,
     options?: { provider?: string },
   ): Promise<Array<{ id: string; label: string; previewUrl?: string }>> {
+    await assertAi(orgId);
     if (!options?.provider) {
       const [candidate] = await this._resolveForOperation(orgId, 'tts');
       if (candidate && typeof candidate.adapter.listVoices === 'function') {
@@ -858,6 +861,7 @@ export class AiMediaService {
     sourceUrl?: string,
     category?: string,
   ): Promise<ResolvedMediaProvider[]> {
+    await assertAi(orgId);
     if (!orgId || !this._orgMediaProviderSettings) return [];
 
     const enabled = await this._safeGetEnabledProviders(orgId);
@@ -912,6 +916,7 @@ export class AiMediaService {
     operation: MediaOperation,
     provider: string,
   ): Promise<ResolvedMediaProvider> {
+    await assertAi(orgId);
     const adapter = this._resolveMediaAdapter(provider);
     if (!adapter) {
       throw new BadRequestException(`Unknown media provider "${provider}".`);

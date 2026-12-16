@@ -4,6 +4,29 @@ LLM-facing ruleset for the Postmill monorepo. Each rule: statement, why (one cla
 enforcement point (exact file/symbol). Cross-refs: `agents/backend.md`,
 `agents/database.md`, `agents/providers/overview.md`, `agents/jobs.md`.
 
+## Paid AI in CreatorKit SaaS
+
+With `CREATORKIT_SAAS=true`, mark inference and provider-contact handlers with
+`@PaidAi` from `apps/backend/src/services/ai/paid-ai.interceptor.ts`. Retain
+the existing plan and role guards. The interceptor reads authenticated request
+identity and the route's permission metadata. Its explicit permission argument
+covers routes without metadata. Use `@AiStatus` for discovery that can still
+show stored settings without live provider contact. Keep reads of saved output
+and credential deletion independent of coverage.
+
+`libraries/nestjs-libraries/src/ai/paid-access.ts` binds identity to asynchronous
+execution. Call `assertAi(orgId)` before provider dispatch, including fallback.
+Missing scope, wrong workspace, revoked membership or missing role permission
+fails with AI_FORBIDDEN (403). Unverified or expired coverage fails with
+AI_UPGRADE_REQUIRED (402). Provider keys never establish payment. Preserve
+tool-specific permission and OAuth scope checks alongside the tool firewall.
+
+Only trusted job entry points may bind an indexing, classification, digest or
+autopost worker. Never take a worker identity from an HTTP body. Retain a
+member's identity for deferred member actions. Recheck at execution and avoid
+retrying permanent access denials. New AI surfaces need zero-dispatch tests
+plus a paid case that exercises actual membership and feature requirements.
+
 ## AI keys — no env fallback
 
 - **Never read `OPENAI_API_KEY` or any env AI key as a tenant fallback.** Why: a

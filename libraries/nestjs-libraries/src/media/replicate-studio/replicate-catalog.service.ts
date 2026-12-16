@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Inject, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { safeFetch } from '@postmill-ai/nestjs-libraries/dtos/webhooks/safe.fetch';
@@ -128,6 +129,7 @@ export class ReplicateCatalogService {
   }
 
   async listModels(categoryKey: string, orgId: string): Promise<ModelSummary[]> {
+    await assertAi(orgId);
     const allowlist = MODEL_ALLOWLIST[categoryKey] || [];
     const category = CATEGORIES.find((c) => c.key === categoryKey);
 
@@ -190,6 +192,7 @@ export class ReplicateCatalogService {
   }
 
   async getModel(owner: string, name: string, orgId: string): Promise<ModelDetail> {
+    await assertAi(orgId);
     const modelId = `${owner}/${name}`;
     const apiKey = await this.getReplicateKey(orgId);
 

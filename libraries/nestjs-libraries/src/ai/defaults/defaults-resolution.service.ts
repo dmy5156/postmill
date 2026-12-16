@@ -1,3 +1,4 @@
+import { assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { OrgDefaultModelRepository } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/org-default-model.repository';
 import { OrgAiSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/org-ai-settings.service';
@@ -287,6 +288,13 @@ export class DefaultsResolutionService {
     category: string,
     orgId: string,
   ): Promise<Array<{ id: string }> | undefined> {
+    // Ordinary settings reads can use the stored catalog without live discovery.
+    try {
+      await assertAi(orgId);
+    } catch (error) {
+      if (error instanceof AiAccessDenied) return undefined;
+      throw error;
+    }
     // Resolve the capability to call listModels. AI providers expose listModels on the AI adapter;
     // media providers expose it on the media adapter. Use the org's actual credentials where
     // available so dynamic provider catalogs can be fetched authentically.

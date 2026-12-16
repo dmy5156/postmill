@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   Body,
   Controller,
@@ -52,6 +53,7 @@ export class ReplicateStudioController {
   @Get('/categories/:category/models')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   async getModels(
     @Param('category') category: string,
     @GetOrgFromRequest() org: Organization,
@@ -62,6 +64,7 @@ export class ReplicateStudioController {
   @Get('/models/:owner/:name')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   async getModel(
     @Param('owner') owner: string,
     @Param('name') name: string,
@@ -84,6 +87,7 @@ export class ReplicateStudioController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('media:create')
   async runSync(
     @Body() body: RunSyncDto,
     @GetOrgFromRequest() org: Organization,
@@ -109,6 +113,7 @@ export class ReplicateStudioController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('media:create')
   async runAsync(
     @Body() body: RunAsyncDto,
     @GetOrgFromRequest() org: Organization,
@@ -151,6 +156,7 @@ export class ReplicateStudioController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @PaidAi('media:create')
   async enhancePrompt(
     @Body() body: EnhancePromptDto,
     @GetOrgFromRequest() org: Organization,

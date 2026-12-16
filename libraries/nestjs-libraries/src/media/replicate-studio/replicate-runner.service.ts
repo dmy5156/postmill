@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   BadRequestException,
   ForbiddenException,
@@ -284,6 +285,7 @@ export class ReplicateRunnerService {
     orgId: string,
     opts: { wait?: boolean; webhookUrl?: string; versionId?: string },
   ): Promise<ReplicatePrediction> {
+    await assertAi(orgId);
     const warm = isWarm(modelId);
     input = this._sanitizeModelInput(modelId, input);
 
@@ -412,6 +414,7 @@ export class ReplicateRunnerService {
     },
     opts?: { creditType?: string },
   ): Promise<RunSyncResult> {
+    await assertAi(orgId);
     this._assertModelAllowed(params.modelId);
     this._validateModelInput(params.modelId, params.input);
     return this._withCredit(orgId, opts?.creditType, async () => {
@@ -484,6 +487,7 @@ export class ReplicateRunnerService {
     },
     opts?: { creditType?: string },
   ): Promise<RunAsyncResult> {
+    await assertAi(orgId);
     this._assertModelAllowed(params.modelId);
     this._validateModelInput(params.modelId, params.input);
     return this._withCredit(orgId, opts?.creditType, async () => {
