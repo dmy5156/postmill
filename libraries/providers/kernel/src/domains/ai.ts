@@ -71,6 +71,7 @@ export interface AiHealth {
 }
 
 export interface AiCapability {
+  withManagedTransport?(transport: typeof globalThis.fetch): AiCapability;
   readonly identifier: string;
   readonly name: string;
   readonly type: AiProviderType;

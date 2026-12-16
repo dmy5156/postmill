@@ -1,3 +1,4 @@
+import { ManagedAiService, MANAGED_MODEL, MANAGED_IMAGE, MANAGED_EMBEDDING } from './managed-ai.service';
 import { assertAi, assertCurrentAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
@@ -62,6 +63,7 @@ export interface ReasoningOptions {
 }
 
 export interface ResolvedConfig {
+  managed?: boolean;
   adapter: any;
   modelId: string;
   creds: Record<string, string>;
@@ -147,6 +149,7 @@ const imageMediaTypeFromUrl = (imageUrl: string): string => {
 
 @Injectable()
 export class AIModelProvider {
+  @Inject(ManagedAiService) private readonly managedAi!: ManagedAiService;
   private readonly _logger = new Logger(AIModelProvider.name);
 
   constructor(
@@ -227,11 +230,25 @@ export class AIModelProvider {
     });
   }
 
+  private _managedConfig(orgId: string, scope: AIScope): ResolvedConfig {
+    const adapter = this._resolveAI('openai', { version: 'v1', orgId })
+      ?.withManagedTransport?.(this.managedAi.transport(orgId));
+    if (!adapter) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
+    return {
+      managed: true, adapter, providerId: 'openai', version: 'v1',
+      modelId: MANAGED_MODEL, defaultSurface: SURFACE_DEFAULTS[scope],
+      creds: { apiKey: 'managed', baseURL: 'https://api.openai.com/v1' },
+    };
+  }
+
   private async _resolveConfig(scope: AIScope, _orgId?: string, options?: ReasoningOptions): Promise<ResolvedConfig> {
     const settings = await this._aiSettingsManager.getSettings();
     this._ensureTelemetryConfigured(settings);
 
     const orgId = _orgId;
+    if (orgId && await this.managedAi?.available(orgId)) {
+      return this._managedConfig(orgId, scope);
+    }
 
     // The per-org category default is the primary resolution path (no kill switch —
     // v1.0.0 removed the legacy scopeModels chain).
@@ -273,11 +290,7 @@ export class AIModelProvider {
       ? await this._orgAiSettings.getActiveProvider(orgId)
       : null;
 
-    // No per-org active AI provider ⟹ AI is OFF for this org. The pre-v3.6.0
-    // env-OPENAI_API_KEY fallback was removed (v3.6.3): a deployment's env key
-    // must NEVER be silently used as a tenant's AI. Callers
-    // (resolveConfigForScope) get null and surface "AI not configured"; the UI
-    // routes the user to Settings → AI to configure a provider.
+    // Managed access was checked above. Never infer credentials from SDK environment defaults.
     if (!orgActive) {
       throw new Error(AI_NOT_CONFIGURED_MESSAGE);
     }
@@ -406,6 +419,7 @@ export class AIModelProvider {
         );
       }
 
+      if (config.managed) throw primaryErr;
       const globalSettings = config.settings || await this._aiSettingsManager.getSettings();
       if (globalSettings?.fallbackProvider && globalSettings.fallbackProvider !== config.providerId) {
         const fallbackRef = this._parseProviderRef(globalSettings.fallbackProvider);
@@ -573,12 +587,13 @@ export class AIModelProvider {
         span.setAttribute(TelemetryService.ATTR_GEN_AI_SYSTEM, config.providerId);
         span.setAttribute(TelemetryService.ATTR_GEN_AI_REQUEST_MODEL, config.modelId);
         if (orgId) span.setAttribute('ai.organizationId', orgId);
-        const imageModelId = await this._resolveImageModelId(config, orgId);
+        const imageModelId = config.managed ? MANAGED_IMAGE : await this._resolveImageModelId(config, orgId);
         let imageModel: ImageModel | undefined;
         if (config.adapter.createImageModel) {
           imageModel = config.adapter.createImageModel(config.creds, imageModelId);
         }
         if (!imageModel) {
+          if (config.managed) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
           const globalSettings = config.settings || await this._aiSettingsManager.getSettings();
           const fallbackImageProvider = globalSettings?.fallbackImageProvider;
           if (fallbackImageProvider && fallbackImageProvider !== config.providerId) {
@@ -664,9 +679,10 @@ export class AIModelProvider {
         if (!config.adapter.createEmbeddingModel) {
           throw new CapabilityNotAvailable('Embedding model is not available on the current AI provider', 'embedding');
         }
-        const model = config.adapter.createEmbeddingModel(config.creds, config.modelId);
+        const modelId = config.managed ? MANAGED_EMBEDDING : config.modelId;
+        const model = config.adapter.createEmbeddingModel(config.creds, modelId);
         this._health.recordSuccess(config.providerId);
-        return this._wrapEmbeddingModelWithBudget(model, span, scope, orgId, config.providerId, config.modelId);
+        return this._wrapEmbeddingModelWithBudget(model, span, scope, orgId, config.providerId, modelId);
       }, { 'ai.scope': scope });
     }, scope, orgId);
   }
@@ -1369,6 +1385,24 @@ export class AIModelProvider {
     );
   }
 
+  private async _explicitProvider(
+    orgId: string | undefined,
+    providerId: string,
+    version: string,
+    modelId: string | undefined,
+  ) {
+    await assertAi(orgId);
+    if (orgId && providerId === 'openai' && version === 'v1' &&
+        modelId === MANAGED_MODEL && await this.managedAi?.available(orgId)) {
+      return this._managedConfig(orgId, 'utility');
+    }
+    const creds = orgId ? await this._credentialsForProvider(orgId, providerId, version) : null;
+    if (!creds) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
+    const adapter = this._resolveAI(providerId, { version, credentials: creds, orgId });
+    if (!adapter) throw new Error(`AI provider adapter "${providerId}" is not registered.`);
+    return { adapter, creds };
+  }
+
   async generateTextWithModel(
     orgId: string | undefined,
     providerId: string,
@@ -1376,16 +1410,7 @@ export class AIModelProvider {
     modelId: string | undefined,
     args: { prompt?: string; messages?: any[]; system?: string; temperature?: number; maxTokens?: number; imageUrl?: string | string[]; signal?: AbortSignal } = {},
   ): Promise<string> {
-    await assertAi(orgId);
-    const creds = orgId ? await this._credentialsForProvider(orgId, providerId, version) : null;
-    if (!creds) {
-      throw new Error(AI_NOT_CONFIGURED_MESSAGE);
-    }
-
-    const adapter = this._resolveAI(providerId, { version, credentials: creds, orgId });
-    if (!adapter) {
-      throw new Error(`AI provider adapter "${providerId}" is not registered.`);
-    }
+    const { adapter, creds } = await this._explicitProvider(orgId, providerId, version, modelId);
 
     if (!modelId || modelId.trim().length === 0) {
       throw new BadRequestException('modelId is required');
@@ -1501,16 +1526,7 @@ export class AIModelProvider {
     modelId: string | undefined,
     args: { prompt?: string; messages?: any[]; system?: string; schema?: any; temperature?: number; signal?: AbortSignal } = {},
   ): Promise<T> {
-    await assertAi(orgId);
-    const creds = orgId ? await this._credentialsForProvider(orgId, providerId, version) : null;
-    if (!creds) {
-      throw new Error(AI_NOT_CONFIGURED_MESSAGE);
-    }
-
-    const adapter = this._resolveAI(providerId, { version, credentials: creds, orgId });
-    if (!adapter) {
-      throw new Error(`AI provider adapter "${providerId}" is not registered.`);
-    }
+    const { adapter, creds } = await this._explicitProvider(orgId, providerId, version, modelId);
 
     if (!modelId || modelId.trim().length === 0) {
       throw new BadRequestException('modelId is required');

@@ -1,17 +1,13 @@
 import { CreateOrgUserDto } from '@postmill-ai/nestjs-libraries/dtos/auth/create.org.user.dto';
 import {
-  BadRequestException,
   ForbiddenException,
-  forwardRef,
   HttpException,
   HttpStatus,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { OrganizationRepository } from '@postmill-ai/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { NotificationService } from '@postmill-ai/nestjs-libraries/database/prisma/notifications/notification.service';
-import { OrgAiSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/org-ai-settings.service';
 import { RolesService } from '@postmill-ai/nestjs-libraries/database/prisma/roles/roles.service';
 import { AddTeamMemberDto } from '@postmill-ai/nestjs-libraries/dtos/settings/add.team.member.dto';
 import { AuthService } from '@postmill-ai/helpers/auth/auth.service';
@@ -31,8 +27,6 @@ export class OrganizationService {
   constructor(
     private _organizationRepository: OrganizationRepository,
     private _notificationsService: NotificationService,
-    @Inject(forwardRef(() => OrgAiSettingsService))
-    private _orgAiSettingsService: OrgAiSettingsService,
     private _rolesService: RolesService
   ) {}
   async createOrgAndUser(
@@ -264,10 +258,6 @@ export class OrganizationService {
   }
 
   async completeSetup(orgId: string) {
-    const activeProvider = await this._orgAiSettingsService.getActiveProvider(orgId);
-    if (!activeProvider) {
-      throw new BadRequestException('An active LLM provider is required before completing setup.');
-    }
     return this._organizationRepository.markSetupCompleted(orgId);
   }
 }

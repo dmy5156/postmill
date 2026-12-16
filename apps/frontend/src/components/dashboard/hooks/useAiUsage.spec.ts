@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import useSWR from 'swr';
 import { useAiUsage, AiUsageResponse } from './useAiUsage';
 
 vi.mock('next/navigation', () => ({
@@ -8,6 +9,11 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@postmill-ai/helpers/utils/custom.fetch', () => ({
   useFetch: () => vi.fn(),
+}));
+
+let locked = false;
+vi.mock('@postmill-ai/frontend/components/layout/user.context', () => ({
+  useUser: () => ({ saasMode: true, paidCoverage: !locked }),
 }));
 
 const swrState = {
@@ -23,11 +29,18 @@ vi.mock('swr', () => ({
 
 describe('useAiUsage', () => {
   beforeEach(() => {
+    locked = false;
     vi.clearAllMocks();
     swrState.data = undefined;
     swrState.error = undefined;
     swrState.isLoading = false;
     swrState.mutate = vi.fn();
+  });
+
+  it('disables AI usage requests without coverage', () => {
+    locked = true;
+    renderHook(() => useAiUsage());
+    expect(useSWR).toHaveBeenCalledWith(null, expect.any(Function), expect.any(Object));
   });
 
   it('returns a loading state while fetching', () => {

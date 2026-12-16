@@ -1,5 +1,6 @@
 'use client';
 
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import React, { FC, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
@@ -41,6 +42,8 @@ const subscribeDismissed = (callback: () => void) => {
 
 export const DashboardSetup: FC = () => {
   const router = useRouter();
+  const user = useUser();
+  const locked = !!user?.saasMode && !user.paidCoverage;
   const { data: integrations } = useIntegrationList();
   const { data: summary } = useDashboardSummary();
   const t = useT();
@@ -89,8 +92,8 @@ export const DashboardSetup: FC = () => {
         hint: t('setup_step_team_hint', 'Colleague, Contractor, Client'),
         href: '/settings/team',
       },
-    ],
-    [t]
+    ].filter(step => !locked || ['channel', 'post'].includes(step.key)),
+    [t, locked]
   );
 
   const steps: Record<string, boolean> = useMemo(() => ({
@@ -102,7 +105,7 @@ export const DashboardSetup: FC = () => {
     team: (summary?.teamMembers || 0) > 1,
   }), [integrations, summary]);
 
-  const completedCount = Object.values(steps).filter(Boolean).length;
+  const completedCount = SETUP_STEPS.filter(step => steps[step.key]).length;
   const allComplete = completedCount === SETUP_STEPS.length;
 
   const handleDismiss = useCallback(() => {

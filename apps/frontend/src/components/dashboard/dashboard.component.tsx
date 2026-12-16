@@ -20,6 +20,7 @@ import { MediaQueueWidget } from './widgets/media.queue';
 import { UsageWidget } from './widgets/usage.widget';
 import { RecommendationsStrip } from './widgets/recommendations.strip';
 import { AttentionFeed } from './widgets/attention.feed';
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import { useAiActive } from '@postmill-ai/frontend/components/layout/use-ai-active';
 import { DailyBrief } from './widgets/daily.brief';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
@@ -33,6 +34,7 @@ export { greetingForUser };
 export const DashboardComponent = () => {
   const [briefOpen, setBriefOpen] = useState(false);
   const aiActive = useAiActive();
+  const user = useUser();
   const t = useT();
   const { data: summary, isLoading: summaryLoading } = useDashboardSummary();
   const { data: integrations } = useIntegrationList();
@@ -131,7 +133,12 @@ export const DashboardComponent = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-[12px]">
         <div className="lg:col-span-12 order-first lg:order-1">
-          <DailyBrief open={briefOpen} onOpenChange={setBriefOpen} />
+          {user?.saasMode && !user.paidCoverage ? (
+            <aside className="rounded-xl border border-newTableBorder bg-newBgColorInner p-4">
+              <h2 className="text-sm font-semibold text-textColor">{t('ai_brief_preview', 'Daily brief · Paid plan preview')}</h2>
+              <p className="mt-1 text-sm text-newTableText">{t('ai_brief_sample', 'Example: Your tutorial drew the most comments this week. Schedule a follow-up answering the top question.')}</p>
+            </aside>
+          ) : <DailyBrief open={briefOpen} onOpenChange={setBriefOpen} />}
         </div>
 
         <div className="lg:col-span-12 order-first lg:order-1">

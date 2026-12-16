@@ -113,19 +113,10 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   // The header wordmark shows ONLY on the dashboard route (other pages show their
   // own <Title/> in the header instead).
   const isDashboard = pathname === '/dashboard';
-  // Only gate once `user` has loaded. `!user?.setupCompleted` is truthy while the
-  // SWR request is still in flight (user === undefined), which would redirect to
-  // /setup on every reload before we even know the real value.
-  //
-  // Setup configures org-level providers (AI/channels/…) — an owner/admin concern. A member
-  // CANNOT complete the required LLM step (the AI-config endpoints 403), so forcing them onto
-  // /setup is a dead-end. Only redirect users who can actually finish it; everyone else
-  // proceeds into the app, which runs in the existing no-AI state until an admin configures a
-  // provider. Wait for permissions to resolve before deciding, so a member is never trapped.
+  // Free and expired workspaces go directly to the manual creator tools.
   const permissions = usePermissions();
-  const canCompleteSetup =
-    permissions.isSuperAdmin || permissions.isOwner || permissions.isAdmin;
-  const setupIncomplete = !!user && !user.setupCompleted;
+  const canCompleteSetup = permissions.hasPermission('settings', 'update');
+  const setupIncomplete = !!user && !user.setupCompleted && (!user.saasMode || user.paidCoverage === true);
   const mustSetup = setupIncomplete && permissions.isResolved && canCompleteSetup;
 
   useEffect(() => {

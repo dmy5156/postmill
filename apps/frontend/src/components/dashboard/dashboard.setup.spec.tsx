@@ -6,6 +6,10 @@ vi.mock('@postmill-ai/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
 
+let mockUser: { saasMode?: boolean; paidCoverage?: boolean; setupCompleted?: boolean } = {};
+vi.mock('@postmill-ai/frontend/components/layout/user.context', () => ({
+  useUser: () => mockUser,
+}));
 const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -56,6 +60,7 @@ const isStepDone = (key: string) => {
 };
 
 beforeEach(() => {
+  mockUser = {};
   vi.clearAllMocks();
   localStorage.clear();
   mockIntegrations = [];
@@ -63,6 +68,13 @@ beforeEach(() => {
 });
 
 describe('DashboardSetup (Part G)', () => {
+  it('shows manual steps without AI configuration for free workspaces', () => {
+    mockUser = { saasMode: true, paidCoverage: false };
+    render(<DashboardSetup />);
+    expect(screen.getByText(/Connect a Social Channel/i)).toBeDefined();
+    expect(screen.queryByText(/Connect an AI/i)).toBeNull();
+  });
+
   it('shows all six steps incomplete with empty data and 0/6 progress', () => {
     render(<DashboardSetup />);
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import { useCallback } from 'react';
 import useSWR from 'swr';
@@ -38,6 +39,8 @@ export interface AiUsageResponse {
 
 export const useAiUsage = () => {
   const fetch = useFetch();
+  const user = useUser();
+  const locked = !!user?.saasMode && !user.paidCoverage;
   const load = useCallback(
     async (url: string): Promise<AiUsageResponse> => {
       const res = await fetch(url);
@@ -48,7 +51,7 @@ export const useAiUsage = () => {
     },
     [fetch]
   );
-  return useSWR<AiUsageResponse>('/ai/usage', load, {
+  return useSWR<AiUsageResponse>(locked ? null : '/ai/usage', load, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,

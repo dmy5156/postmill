@@ -1,5 +1,6 @@
 'use client';
 
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import useSWR from 'swr';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 
@@ -29,8 +30,10 @@ export interface MediaToolsStatusData {
 
 export const useMediaToolsStatus = () => {
   const fetch = useFetch();
+  const user = useUser();
+  const locked = !!user?.saasMode && !user.paidCoverage;
   const { data, isLoading } = useSWR<MediaToolsStatusData>(
-    '/media/tools/status',
+    locked ? null : '/media/tools/status',
     (url: string) =>
       fetch(url).then((r) => {
         if (!r.ok) throw new Error('status unavailable');
@@ -47,10 +50,10 @@ export const useMediaToolsStatus = () => {
   // `data` is undefined while loading AND on error → both resolve to the optimistic
   // `true`, so a slow/broken status endpoint never disables a tool the user might have.
   const operationAvailable = (operation: string): boolean =>
-    data ? !!data.operations?.[operation]?.available : true;
+    locked ? false : data ? !!data.operations?.[operation]?.available : true;
 
   const toolAvailable = (category: string): boolean =>
-    data ? !!data.tools?.[category]?.available : true;
+    locked ? false : data ? !!data.tools?.[category]?.available : true;
 
   const tool = (category: string): MediaToolEntry | undefined =>
     data?.tools?.[category];

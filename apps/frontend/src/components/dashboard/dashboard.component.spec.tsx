@@ -16,8 +16,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/dashboard',
 }));
 
+let locked = false;
 vi.mock('@postmill-ai/frontend/components/layout/user.context', () => ({
   useUser: () => ({
+    saasMode: true, paidCoverage: !locked,
     profile: { name: 'Rick', timezone: 'UTC' },
     streakSince: null,
   }),
@@ -105,6 +107,7 @@ import { DashboardComponent } from './dashboard.component';
 
 describe('DashboardComponent shell', () => {
   beforeEach(() => {
+    locked = false;
     localStorage.clear();
     mockPermissions.isResolved = true;
     mockPermissions.hasPermission.mockReturnValue(true);
@@ -121,6 +124,13 @@ describe('DashboardComponent shell', () => {
         dispatchEvent: vi.fn(),
       })),
     });
+  });
+
+  it('shows a static brief preview alongside manual tools without coverage', () => {
+    locked = true;
+    render(<DashboardComponent />);
+    expect(screen.getByText(/Daily brief · Paid plan preview/)).toBeDefined();
+    expect(screen.getByText('Next 7 days')).toBeDefined();
   });
 
   it('renders the header, setup, attention, kpi, trend, schedule, campaigns, inbox, media, usage, and recommendations sections', () => {

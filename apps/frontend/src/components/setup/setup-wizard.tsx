@@ -3,7 +3,8 @@
 import { brand } from '@postmill-ai/helpers/brand';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import useSWR, { useSWRConfig } from 'swr';
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
+import { useSWRConfig } from 'swr';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 import { usePermissions } from '@postmill-ai/frontend/components/layout/use-permissions';
 import { useT } from '@postmill-ai/react/translation/get.transation.service.client';
@@ -18,45 +19,35 @@ import { StepStorage } from '@postmill-ai/frontend/components/setup/steps/step-s
 import { StepShortlinks } from '@postmill-ai/frontend/components/setup/steps/step-shortlinks';
 import { StepVpn } from '@postmill-ai/frontend/components/setup/steps/step-vpn';
 
-// Only StepLlm consumes `onProviderChange` / `onActiveChange`; the others are no-arg
-// components and remain assignable to this prop type (extra optional props are ignored).
-const STEP_COMPONENTS: React.FC<{
-  onProviderChange?: () => void;
-  onActiveChange?: (active: boolean) => void;
-}>[] = [
-  StepImport,
-  StepLlm,
-  StepAiMedia,
-  StepChannels,
-  StepContentPacks,
-  StepStorage,
-  StepShortlinks,
-  StepVpn,
-];
-
 export function SetupWizard() {
   const t = useT();
   const fetch = useFetch();
   const router = useRouter();
   const { mutate: globalMutate } = useSWRConfig();
 
-  // Setup configures org-level providers (owner/admin only). A member who lands here directly
-  // can't complete the required LLM step (AI-config endpoints 403) — send them to the app
-  // instead of a dead-end wizard. The layout gate already avoids force-redirecting members
-  // here; this covers direct navigation / stale links.
-  //
-  // Gate on `isLoaded`, not `isResolved`: a FAILED /settings/roles/me (e.g. the backend
-  // restarting mid-deploy) leaves the role unknown, and waiting for resolution used to
-  // strand a member here forever. Ejecting is safe for a privileged user too — the layout
-  // gate sends them back to /setup once the permissions fetch recovers and resolves.
+  const user = useUser();
+  const locked = !!user?.saasMode && !user.paidCoverage;
   const permissions = usePermissions();
-  const canCompleteSetup =
-    permissions.isSuperAdmin || permissions.isOwner || permissions.isAdmin;
+  const canCompleteSetup = permissions.hasPermission('settings', 'update');
   useEffect(() => {
-    if (permissions.isLoaded && !canCompleteSetup) {
+    if (user?.setupCompleted || (permissions.isLoaded && !canCompleteSetup)) {
       router.replace('/dashboard');
     }
-  }, [permissions.isLoaded, canCompleteSetup, router]);
+  }, [permissions.isLoaded, canCompleteSetup, router, user?.setupCompleted]);
+
+  const steps = useMemo(
+    () => [
+      { component: StepImport, id: 'import', label: t('setup_step_import', 'Import') },
+      { component: StepLlm, id: 'llm', label: t('setup_step_llm', 'LLM') },
+      { component: StepAiMedia, id: 'ai-media', label: t('setup_step_ai_media', 'AI Media') },
+      { component: StepChannels, id: 'channels', label: t('setup_step_channels', 'Channels') },
+      { component: StepContentPacks, id: 'content-packs', label: t('setup_step_content_packs', 'Content Packs') },
+      { component: StepStorage, id: 'storage', label: t('setup_step_storage', 'Storage') },
+      { component: StepShortlinks, id: 'shortlinks', label: t('setup_step_shortlinks', 'Shortlinks') },
+      { component: StepVpn, id: 'vpn', label: t('setup_step_vpn', 'VPN') },
+    ].filter(step => !locked || !['llm', 'ai-media'].includes(step.id)),
+    [t, locked]
+  );
 
   // Restore the active step after an OAuth full-page round-trip (connecting a channel or an
   // OAuth short-link provider navigates the tab out to the provider and back; the gate then
@@ -66,47 +57,12 @@ export function SetupWizard() {
     if (typeof window === 'undefined') return 0;
     const saved = window.sessionStorage.getItem('setup:step');
     const n = saved ? parseInt(saved, 10) : 0;
-    return Number.isInteger(n) && n >= 0 && n < STEP_COMPONENTS.length ? n : 0;
+    return Number.isInteger(n) && n >= 0 && n < steps.length ? n : 0;
   });
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
-  // Live, uncached active-provider signal reported by StepLlm's own SWR surface — the
-  // authoritative gate source (the /dashboard/summary read below is Redis-cached 60s).
-  const [llmActive, setLlmActive] = useState(false);
-
-  const steps = useMemo(
-    () => [
-      { id: 'import', label: t('setup_step_import', 'Import') },
-      { id: 'llm', label: t('setup_step_llm', 'LLM'), required: true },
-      { id: 'ai-media', label: t('setup_step_ai_media', 'AI Media') },
-      { id: 'channels', label: t('setup_step_channels', 'Channels') },
-      { id: 'content-packs', label: t('setup_step_content_packs', 'Content Packs') },
-      { id: 'storage', label: t('setup_step_storage', 'Storage') },
-      { id: 'shortlinks', label: t('setup_step_shortlinks', 'Shortlinks') },
-      { id: 'vpn', label: t('setup_step_vpn', 'VPN') },
-    ],
-    [t]
-  );
-
-  // The LLM step's first provider auto-activates synchronously on save (§3.5).
-  // Rather than poll (which hammers the throttled /dashboard/summary), we
-  // revalidate this once whenever the step reports a provider change — see
-  // `handleProviderChange` passed into the active step below.
-  const { data: summary, mutate: mutateSummary } = useSWR(
-    '/dashboard/summary',
-    useCallback(async (url: string) => (await fetch(url)).json(), [fetch]),
-    {
-      revalidateOnFocus: true,
-      revalidateOnReconnect: true,
-    }
-  );
-
-  const handleProviderChange = useCallback(() => {
-    mutateSummary();
-  }, [mutateSummary]);
-
   // Persist the active step so it survives an OAuth round-trip / gate remount (see above).
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -114,20 +70,16 @@ export function SetupWizard() {
     }
   }, [currentStep]);
 
-  // Prefer the live surface signal; fall back to the (cached) summary so a returning user
-  // resuming setup with an already-active provider still clears the gate on first mount.
-  const aiProviderActive = llmActive || !!summary?.aiProviderActive;
-  const isLastStep = currentStep === steps.length - 1;
-  const canFinish = aiProviderActive;
+  const index = Math.min(currentStep, steps.length - 1);
+  const isLastStep = index === steps.length - 1;
+  const canFinish = canCompleteSetup && !user?.setupCompleted;
 
   const handleNext = useCallback(() => {
-    if (currentStep === 1 && !aiProviderActive) return;
     setCompletedSteps((prev) => new Set(prev).add(currentStep));
     setCurrentStep((s) => Math.min(s + 1, steps.length - 1));
-  }, [currentStep, aiProviderActive, steps.length]);
+  }, [currentStep, steps.length]);
 
   const handleSkip = useCallback(() => {
-    if (currentStep === 1) return;
     setSkippedSteps((prev) => new Set(prev).add(currentStep));
     setCompletedSteps((prev) => new Set(prev).add(currentStep));
     setCurrentStep((s) => Math.min(s + 1, steps.length - 1));
@@ -171,7 +123,8 @@ export function SetupWizard() {
     }
   }, [canFinish, fetch, globalMutate, router, t]);
 
-  const ActiveStepComponent = STEP_COMPONENTS[currentStep];
+  if (!canFinish) return null;
+  const ActiveStepComponent = steps[index].component;
 
   return (
     <div className="flex flex-col h-full">
@@ -180,33 +133,20 @@ export function SetupWizard() {
           {t('setup_title', "Welcome — let's set up your workspace")}
         </h1>
         <p className="text-[13px] text-newTableText mt-[6px] max-w-[720px] leading-[1.5]">
-          {t(
-            'setup_intro',
-            'A quick one-time setup to get Postmill ready. Only the'
-          )}{' '}
-          <span className="text-textColor font-[600]">
-            {t('setup_step_llm', 'LLM')}
-          </span>{' '}
-          {t(
-            'setup_intro_2',
-            'step is required — Postmill uses AI to help write posts, replies and media, so connect an AI provider to continue. Everything else is optional: skip any step and change it later in Settings.'
-          )}
+          {t('setup_optional_intro', 'Every step is optional. Finish now or connect your tools later in Settings.')}
         </p>
       </div>
 
       <SetupStepper
         steps={steps}
-        currentStep={currentStep}
+        currentStep={index}
         completedSteps={completedSteps}
         skippedSteps={skippedSteps}
         onStepClick={handleStepClick}
       />
 
       <div className="flex-1 min-h-0 overflow-hidden">
-        <ActiveStepComponent
-          onProviderChange={handleProviderChange}
-          onActiveChange={setLlmActive}
-        />
+        <ActiveStepComponent />
       </div>
 
       {finishError && (
@@ -244,7 +184,7 @@ export function SetupWizard() {
         </div>
 
         <div className="flex items-center gap-[12px]">
-          {currentStep !== 1 && !isLastStep && (
+          {!isLastStep && (
             <Button
               type="button"
               onClick={handleSkip}
@@ -271,7 +211,7 @@ export function SetupWizard() {
             <Button
               type="button"
               onClick={handleNext}
-              disabled={currentStep === 1 && !aiProviderActive}
+              disabled={finishing}
               className="bg-btnPrimary text-white"
             >
               {t('next', 'Next')}

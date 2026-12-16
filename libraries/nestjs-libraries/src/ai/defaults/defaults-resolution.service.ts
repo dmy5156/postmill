@@ -1,3 +1,4 @@
+import { ManagedAiService, MANAGED_MODEL } from '../managed-ai.service';
 import { assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { OrgDefaultModelRepository } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/org-default-model.repository';
@@ -31,6 +32,7 @@ interface CandidateProvider {
 
 @Injectable()
 export class DefaultsResolutionService {
+  @Inject(ManagedAiService) private readonly managedAi!: ManagedAiService;
   private readonly _logger = new Logger(DefaultsResolutionService.name);
 
   constructor(
@@ -47,6 +49,10 @@ export class DefaultsResolutionService {
     category: string,
     orgId: string,
   ): Promise<ResolvedDefault | null> {
+    if (domain === 'ai' && AI_MODEL_CATEGORIES.includes(category as AiModelCategory) &&
+        await this.managedAi?.available(orgId)) {
+      return { providerId: 'openai', version: 'v1', model: MANAGED_MODEL, source: 'auto' };
+    }
     const row = await this._repository.get(orgId, domain, category);
     const candidates = await this._candidates(domain, category, orgId);
 

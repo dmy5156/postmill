@@ -7,7 +7,11 @@ const mockReplace = vi.fn();
 const mockMutate = vi.fn();
 const mockFetch = vi.fn();
 
-let summaryData: any = { aiProviderActive: false };
+let mockUser: { saasMode?: boolean; paidCoverage?: boolean; setupCompleted?: boolean } = {};
+vi.mock('@postmill-ai/frontend/components/layout/user.context', () => ({
+  useUser: () => mockUser,
+}));
+
 // What the /settings/roles/me SWR returns. `data: null` mirrors a RESOLVED
 // member/viewer-ish lookup (no privileged role); `permissionsError` flips it to
 // a FAILED fetch (loaded but unresolved) — the backend-restart case.
@@ -29,9 +33,6 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('swr', () => ({
   default: (key: string, _fetcher: any, opts?: any) => {
-    if (key === '/dashboard/summary') {
-      return { data: summaryData, mutate: vi.fn() };
-    }
     if (key === '/settings/roles/me' && permissionsError) {
       return { data: undefined, error: new Error('boom'), isLoading: false, mutate: vi.fn() };
     }
@@ -66,50 +67,55 @@ import { SetupWizard } from './setup-wizard';
 describe('SetupWizard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    summaryData = { aiProviderActive: false };
-    permissionsData = null;
+    mockUser = {};
+    permissionsData = { role: 'owner', permissions: ['settings:update'], isSuperAdmin: false };
     permissionsError = false;
     window.sessionStorage.clear();
   });
 
-  it('disables Next on the LLM step when no LLM is active', () => {
-    window.sessionStorage.setItem('setup:step', '1');
-    render(<SetupWizard />);
-    const next = screen.getByRole('button', { name: /next/i }) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-  });
-
-  it('enables Next on the LLM step when an LLM is active', () => {
-    summaryData = { aiProviderActive: true };
+  it('enables Next on the LLM step when no LLM is active', () => {
     window.sessionStorage.setItem('setup:step', '1');
     render(<SetupWizard />);
     const next = screen.getByRole('button', { name: /next/i }) as HTMLButtonElement;
     expect(next.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: /skip/i })).toBeDefined();
+  });
+
+  it('skips both AI steps without paid coverage', () => {
+    mockUser = { saasMode: true, paidCoverage: false };
+    render(<SetupWizard />);
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(screen.getByTestId('step-channels')).toBeDefined();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('returns completed owners to their dashboard', () => {
+    mockUser = { setupCompleted: true };
+    render(<SetupWizard />);
+    expect(mockReplace).toHaveBeenCalledWith('/dashboard');
+    expect(screen.queryByTestId('step-import')).toBeNull();
   });
 
   it('advances to the next step when Next is clicked', () => {
-    summaryData = { aiProviderActive: true };
     render(<SetupWizard />);
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     expect(screen.getByTestId('stepper-1')).toBeDefined();
   });
 
   it('restores the active step from sessionStorage after an OAuth round-trip', () => {
-    summaryData = { aiProviderActive: true };
     window.sessionStorage.setItem('setup:step', '2'); // e.g. left off on the Channels step
     render(<SetupWizard />);
     expect(screen.getByTestId('stepper-2')).toBeDefined();
   });
 
   it('persists the active step to sessionStorage when advancing', () => {
-    summaryData = { aiProviderActive: true };
     render(<SetupWizard />);
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     expect(window.sessionStorage.getItem('setup:step')).toBe('1');
   });
 
   it('Finish calls complete endpoint, mutates /user/self, then navigates to /dashboard', async () => {
-    summaryData = { aiProviderActive: true };
+    mockUser = { saasMode: true, paidCoverage: true };
     mockFetch.mockResolvedValue({ ok: true, json: async () => ({ setupCompleted: true }) });
 
     render(<SetupWizard />);
@@ -127,7 +133,7 @@ describe('SetupWizard', () => {
   });
 
   it('ejects a resolved member to /dashboard (dead-end wizard guard)', async () => {
-    // Default mock: /settings/roles/me resolved with no privileged role.
+    permissionsData = null;
     render(<SetupWizard />);
     await waitFor(() => {
       expect(mockReplace).toHaveBeenCalledWith('/dashboard');
@@ -143,7 +149,7 @@ describe('SetupWizard', () => {
   });
 
   it('does not eject an owner while permissions resolve', () => {
-    permissionsData = { role: 'owner', permissions: [], isSuperAdmin: false };
+    permissionsData = { role: 'owner', permissions: ['settings:update'], isSuperAdmin: false };
     render(<SetupWizard />);
     expect(mockReplace).not.toHaveBeenCalled();
   });

@@ -23,6 +23,7 @@ export function SetupShell({ children }: { children: ReactNode }) {
   const load = useCallback(
     async (path: string) => {
       const res = await fetch(path);
+      if (!res.ok) throw new Error('Could not load workspace');
       return res.json();
     },
     [fetch]
