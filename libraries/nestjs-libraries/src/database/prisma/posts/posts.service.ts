@@ -1,3 +1,4 @@
+import { mergeEffectiveLimits } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/effective.limits';
 import {
   BadRequestException,
   forwardRef,
@@ -1867,7 +1868,7 @@ export class PostsService {
       await this._subscriptionService.getSubscriptionByOrganizationId(orgId);
     const tier = (subscription?.subscriptionTier ||
       'FREE') as keyof typeof pricing;
-    const options = pricing[tier] || pricing.FREE;
+    const options = mergeEffectiveLimits(pricing[tier] || pricing.FREE, subscription);
 
     const anchor = subscription?.createdAt
       ? dayjs(subscription.createdAt)

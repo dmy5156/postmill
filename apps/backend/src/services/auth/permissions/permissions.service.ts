@@ -1,3 +1,4 @@
+import { baselineTier, entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { Ability, AbilityBuilder, AbilityClass } from '@casl/ability';
 import { Injectable } from '@nestjs/common';
 import {
@@ -67,13 +68,13 @@ export class PermissionsService {
     const graceLapsed =
       !!subscription?.gracePeriodEnd &&
       dayjs(subscription.gracePeriodEnd).isBefore(dayjs());
-    const effectiveSubscription = graceLapsed ? null : subscription;
+    const effectiveSubscription = graceLapsed ? null : entitled(subscription);
 
     const tier =
       effectiveSubscription?.subscriptionTier ||
-      (!billingEnabled() ? SELF_HOST_PLAN : 'STARTER');
+      (!billingEnabled() ? SELF_HOST_PLAN : baselineTier());
 
-    const { channel, ...all } = pricing[tier] ?? pricing['STARTER'];
+    const { channel, ...all } = pricing[tier] ?? pricing[baselineTier()];
     return {
       subscription: effectiveSubscription,
       options: {

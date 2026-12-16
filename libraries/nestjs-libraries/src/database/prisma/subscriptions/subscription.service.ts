@@ -1,3 +1,5 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { entitled, verifiedCoverage } from './coverage';
 import { forwardRef, Inject, Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   pricing,
@@ -76,10 +78,7 @@ export class SubscriptionService {
   }
 
   async checkSubscription(organizationId: string, subscriptionId: string) {
-    return await this._subscriptionRepository.checkSubscription(
-      organizationId,
-      subscriptionId
-    );
+    return entitled(await this._subscriptionRepository.checkSubscription(organizationId, subscriptionId));
   }
 
   private async _pruneToPlanLimits(
@@ -148,6 +147,7 @@ export class SubscriptionService {
    * on any validation or processing error.
    */
   async modifyFromJwtToken(params: string): Promise<{ success: boolean }> {
+    if (saasMode()) return { success: false };
     try {
       const load = AuthService.verifyJWT(params) as {
         orgId: string;
@@ -220,7 +220,8 @@ export class SubscriptionService {
     cancelAt: number | null,
     code?: string,
     org?: string,
-    provider = 'stripe'
+    provider = 'stripe',
+    evidence?: ReturnType<typeof verifiedCoverage>
   ) {
     if (!code) {
       try {
@@ -247,8 +248,13 @@ export class SubscriptionService {
       cancelAt,
       code,
       org ? { id: org } : undefined,
-      provider
+      provider,
+      ...(evidence ? [evidence] as const : [] as const)
     );
+  }
+
+  updateCoverage(orgId: string, provider: string, ref: string | null, data: Partial<ReturnType<typeof verifiedCoverage>>) {
+    return this._subscriptionRepository.updateCoverage(orgId, provider, ref, data);
   }
 
   getSubscriptionByIdentifier(identifier: string) {

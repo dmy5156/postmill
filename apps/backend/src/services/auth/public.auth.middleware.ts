@@ -1,3 +1,4 @@
+import { entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { HttpStatus, Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { OAuthService } from '@postmill-ai/nestjs-libraries/database/prisma/oauth/oauth.service';
@@ -58,7 +59,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
           return;
         }
         const oauthRoleKey = oauthUserOrg.roleRef.key;
-        if (billingEnabled() && !org.subscription) {
+        if (billingEnabled() && !entitled(org.subscription)) {
           res
             .status(HttpStatus.UNAUTHORIZED)
             .json({ msg: 'No subscription found' });
@@ -121,7 +122,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
           return;
         }
         const roleKey = userOrg.roleRef.key;
-        if (billingEnabled() && !apiKey.organization.subscription) {
+        if (billingEnabled() && !entitled(apiKey.organization.subscription)) {
           res
             .status(HttpStatus.UNAUTHORIZED)
             .json({ msg: 'No subscription found' });

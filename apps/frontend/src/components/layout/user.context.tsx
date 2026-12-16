@@ -39,7 +39,7 @@ export const UserContext = createContext<
 export const ContextWrapper: FC<{
   user: User & {
     orgId: string;
-    tier: 'STARTER' | 'PRO' | 'TEAM' | 'AGENCY';
+    tier: 'FREE' | 'STARTER' | 'PRO' | 'TEAM' | 'AGENCY';
     role: string;
     totalChannels: number;
     setupCompleted?: boolean;

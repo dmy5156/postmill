@@ -1,3 +1,5 @@
+import { baselineTier, hasPaidCoverage } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { matchesInvite } from '@postmill-ai/helpers/auth/tenant';
 import { issueSupportGrant } from '@postmill-ai/helpers/auth/support-grant';
 import {
@@ -116,22 +118,24 @@ export class UsersController {
       totalChannels: !billingEnabled()
         ? 10000
         : mergeEffectiveLimits(
-            pricing[subscription?.subscriptionTier || 'STARTER'] ??
-              pricing.STARTER,
+            pricing[subscription?.subscriptionTier || baselineTier()] ??
+              pricing[baselineTier()],
             subscription
           ).channel,
       // @ts-ignore
       tier:
-        org?.subscription?.subscriptionTier ||
-        (!billingEnabled() ? SELF_HOST_PLAN : 'STARTER'),
+        (saasMode() ? subscription : org?.subscription)?.subscriptionTier ||
+        (!billingEnabled() ? SELF_HOST_PLAN : baselineTier()),
       // @ts-ignore
       role: org?.users[0]?.roleId,
       // @ts-ignore
-      isLifetime: !!org?.subscription?.isLifetime,
+      isLifetime: !!(saasMode() ? subscription : org?.subscription)?.isLifetime,
+      saasMode: saasMode(),
+      paidCoverage: hasPaidCoverage(subscription),
       admin: !!user.isSuperAdmin,
       impersonate: !!impersonate,
-      isTrailing: !billingEnabled() ? false : organization?.isTrailing,
-      allowTrial: organization?.allowTrial,
+      isTrailing: saasMode() || !billingEnabled() ? false : organization?.isTrailing,
+      allowTrial: !saasMode() && organization?.allowTrial,
       streakSince: organization?.streakSince || null,
       setupCompleted: !!organization?.setupCompletedAt,
       profile: profile ? {

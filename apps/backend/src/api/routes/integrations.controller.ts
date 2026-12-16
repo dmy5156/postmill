@@ -1,3 +1,4 @@
+import { baselineTier } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import {
   BadRequestException,
   Body,
@@ -321,7 +322,7 @@ export class IntegrationsController {
     const subscription =
       await this._subscriptionService.getSubscriptionByOrganizationId(org.id);
     const plan =
-      pricing[subscription?.subscriptionTier || 'STARTER'] ?? pricing.STARTER;
+      pricing[subscription?.subscriptionTier || baselineTier()] ?? pricing[baselineTier()];
     const channelLimit = mergeEffectiveLimits(plan, subscription).channel;
     const result = await this._integrationService.enableChannel(
       org.id,

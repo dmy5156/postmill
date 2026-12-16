@@ -1,3 +1,4 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { assertPublishScope, currentChannel } from '@postmill-ai/helpers/auth/tenant';
 import { Injectable, Logger } from '@nestjs/common';
 import { PostsService } from '@postmill-ai/nestjs-libraries/database/prisma/posts/posts.service';
@@ -210,7 +211,7 @@ export class PostActivity {
   }
 
   async getPost(orgId: string, postId: string) {
-    if (billingEnabled()) {
+    if (billingEnabled() && !saasMode()) {
       const subscription = await this._subscriptionService.getSubscription(
         orgId
       );
@@ -230,7 +231,7 @@ export class PostActivity {
   }
 
   async getPostsList(orgId: string, postId: string) {
-    if (billingEnabled()) {
+    if (billingEnabled() && !saasMode()) {
       const subscription = await this._subscriptionService.getSubscription(
         orgId
       );
@@ -464,7 +465,7 @@ export class PostActivity {
       return [];
     }
 
-    if (billingEnabled()) {
+    if (billingEnabled() && !saasMode()) {
       const subscription = await this._subscriptionService.getSubscription(
         integration.organizationId
       );

@@ -1,6 +1,6 @@
 import { brand } from '@postmill-ai/helpers/brand';
 export interface PlanInterface {
-  current: 'STARTER' | 'PRO' | 'TEAM' | 'AGENCY';
+  current: 'FREE' | 'STARTER' | 'PRO' | 'TEAM' | 'AGENCY';
   month_price: number;
   year_price: number;
   channel: number;
@@ -163,6 +163,15 @@ export function addonPriceCents(type: AddonType): number {
 }
 
 export const pricing: PricingInterface = {
+  // Sandbox defaults only. FREE is never sent to a payment provider.
+  FREE: {
+    current: 'FREE',
+    month_price: 0, year_price: 0,
+    channel: 1, posts_per_month: 10, team_members: 1, storage_gb: 0.1,
+    brand_kits: 0, webhooks: 0, competitors: 0, video_exports: 0,
+    analytics_retention_days: 7,
+    campaigns: false, api: false, mcp: false, byo_storage: false, priority: false,
+  },
   STARTER: {
     current: 'STARTER',
     month_price: 9,

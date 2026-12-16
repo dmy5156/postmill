@@ -1,3 +1,4 @@
+import { limitedWrite } from '../subscriptions/quota';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import dayjs from 'dayjs';
@@ -286,7 +287,7 @@ export class IntegrationRepository {
       ? AuthService.fixedEncryption(refreshToken)
       : '';
 
-    const upsert = await this._integration.model.integration.upsert({
+    const upsert = await limitedWrite(this._integration, org, 'channel', db => db.integration.upsert({
       where: {
         organizationId_internalId: {
           internalId,
@@ -346,7 +347,7 @@ export class IntegrationRepository {
         refreshNeeded: false,
         providerVersion,
       },
-    });
+    }));
 
     if (oneTimeToken) {
       const rootId =
@@ -519,7 +520,7 @@ export class IntegrationRepository {
   }
 
   async enableChannel(org: string, id: string) {
-    await this._integration.model.integration.update({
+    await limitedWrite(this._integration, org, 'channel', db => db.integration.update({
       where: {
         id,
         organizationId: org,
@@ -527,7 +528,7 @@ export class IntegrationRepository {
       data: {
         disabled: false,
       },
-    });
+    }));
   }
 
   getPostsForChannel(org: string, id: string) {

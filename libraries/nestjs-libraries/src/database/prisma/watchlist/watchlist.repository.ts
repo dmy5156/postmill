@@ -1,3 +1,5 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { quotaWrite } from '../subscriptions/quota';
 import { PrismaService } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 
@@ -61,7 +63,7 @@ export class WatchlistRepository {
     });
     if (existing && !existing.deletedAt) return existing;
 
-    return this._prisma.watchedAccount.upsert({
+    const write = (db: Pick<PrismaService, 'watchedAccount'>) => db.watchedAccount.upsert({
       where: { organizationId_provider_handle },
       create: data,
       update: {
@@ -71,6 +73,8 @@ export class WatchlistRepository {
         deletedAt: null,
       },
     });
+    if (!saasMode()) return write(this._prisma);
+    return this._prisma.$transaction(tx => quotaWrite(tx, data.organizationId, 'competitors', write));
   }
 
   update(id: string, organizationId: string, data: { displayName?: string; enabled?: boolean }) {

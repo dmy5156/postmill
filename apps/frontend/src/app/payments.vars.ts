@@ -16,6 +16,7 @@ export function paymentsVariables(): { billingEnabled: boolean; payments: Paymen
   const config = publicPaymentsConfig();
   const active = config.providers.find((p) => p.providerId === config.defaultProvider);
   return {
+    // Keep usage and limits visible even if no checkout adapter is ready.
     billingEnabled: billingEnabled(),
     payments: active
       ? {

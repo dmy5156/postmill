@@ -1,3 +1,6 @@
+import { quotaWrite, limitedWrite } from '../subscriptions/quota';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { PrismaRepository, PrismaTransaction } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { ShortLinkPreference, SubscriptionTier, Provider, StorageProviderType } from '@prisma/client';
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -32,7 +35,7 @@ export class OrganizationRepository {
       data: {
         name: name ? `${name}###${id}` : `Unnamed User###${id}`,
         isTrailing: false,
-        subscription: {
+        subscription: saasMode() ? undefined : {
           create: {
             totalChannels: 1000000,
             subscriptionTier: 'AGENCY',
@@ -260,8 +263,8 @@ export class OrganizationRepository {
 
     if (
       billingEnabled() &&
-      checkForSubscription?.subscription?.subscriptionTier ===
-        SubscriptionTier.STARTER
+      (saasMode() ? !entitled(checkForSubscription?.subscription) :
+        checkForSubscription?.subscription?.subscriptionTier === SubscriptionTier.STARTER)
     ) {
       Logger.warn(
         `addUserToOrg: org=${orgId} is on STARTER — seat limit blocks invite join (user=${userId})`,
@@ -287,13 +290,9 @@ export class OrganizationRepository {
           return existingMembership;
         }
 
-        const membership = await tx.userOrganization.create({
-          data: {
-            roleId: appRole?.id,
-            userId,
-            organizationId: orgId,
-          },
-        });
+        const membership = await quotaWrite(tx, orgId, 'team_members', db =>
+          db.userOrganization.create({ data: { roleId: appRole?.id, userId, organizationId: orgId } })
+        );
 
         await tx.user.update({
           where: {
@@ -353,7 +352,8 @@ export class OrganizationRepository {
       }
       if (
         billingEnabled() &&
-        organization.subscription?.subscriptionTier === SubscriptionTier.STARTER
+        (saasMode() ? !entitled(organization.subscription) :
+          organization.subscription?.subscriptionTier === SubscriptionTier.STARTER)
       ) {
         throw new BadRequestException('The organization has no available seats');
       }
@@ -388,13 +388,9 @@ export class OrganizationRepository {
         },
         include: { profile: true },
       });
-      const membership = await tx.userOrganization.create({
-        data: {
-          roleId: appRole?.id,
-          userId: user.id,
-          organizationId: invite.orgId,
-        },
-      });
+      const membership = await quotaWrite(tx, invite.orgId, 'team_members', db =>
+        db.userOrganization.create({ data: { roleId: appRole?.id, userId: user.id, organizationId: invite.orgId } })
+      );
       return { user, membership };
     });
   }
@@ -411,8 +407,8 @@ export class OrganizationRepository {
     return this._organization.model.organization.create({
       data: {
         name: body.company,
-        allowTrial: true,
-        isTrailing: true,
+        allowTrial: !saasMode(),
+        isTrailing: !saasMode(),
         users: {
           create: {
             roleRef: ownerRole ? { connect: { id: ownerRole.id } } : undefined,
@@ -521,13 +517,13 @@ export class OrganizationRepository {
       });
       createdUserId = user.id;
 
-      await this._userOrg.model.userOrganization.create({
+      await limitedWrite(this._userOrg, orgId, 'team_members', db => db.userOrganization.create({
         data: {
           userId: user.id,
           organizationId: orgId,
           roleId: appRole?.id,
         },
-      });
+      }));
 
       return { id: user.id, email: user.email, role: appRole?.key ?? roleKey };
     } catch (err: any) {

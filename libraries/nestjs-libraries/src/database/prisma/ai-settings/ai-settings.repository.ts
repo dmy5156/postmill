@@ -1,3 +1,4 @@
+import { limitedWrite } from '../subscriptions/quota';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import dayjs from 'dayjs';
@@ -131,9 +132,9 @@ export class AiSettingsRepository {
       }
       return { ...existing, ...data };
     }
-    return this._aiBrandProfile.model.aIBrandProfile.create({
+    return limitedWrite(this._aiBrandProfile, organizationId, 'brand_kits', db => db.aIBrandProfile.create({
       data: { organizationId, ...data, isDefault: true, name: 'Default Brand' },
-    });
+    }));
   }
 
   // ── AIPromptTemplate ──
@@ -226,6 +227,11 @@ export class AiSettingsRepository {
     version?: string | null;
     inputJson?: string | null;
   }) {
+    if (data.creditType === 'video_export') {
+      return limitedWrite(this._aiMediaJob, data.organizationId, 'video_exports', db =>
+        db.aIMediaJob.create({ data })
+      );
+    }
     return this._aiMediaJob.model.aIMediaJob.create({ data });
   }
 

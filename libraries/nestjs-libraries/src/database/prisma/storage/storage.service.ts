@@ -1,3 +1,4 @@
+import { baselineTier } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, StorageProviderType } from '@prisma/client';
 import { StorageRepository } from './storage.repository';
@@ -498,8 +499,8 @@ export class StorageService {
 
     const subscription =
       await this._subscriptionRepository.getSubscriptionByOrganizationId(orgId);
-    const tier = subscription?.subscriptionTier || 'STARTER';
-    const plan = pricing[tier] ?? pricing['STARTER'];
+    const tier = subscription?.subscriptionTier || baselineTier();
+    const plan = pricing[tier] ?? pricing[baselineTier()];
 
     // F2: a mounted BYO bucket waives the hosted storage meter only when the
     // plan entitles the org to BYO storage — otherwise a STARTER/PRO org could

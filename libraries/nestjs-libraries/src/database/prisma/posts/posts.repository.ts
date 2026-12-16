@@ -1,3 +1,5 @@
+import { quotaWrite } from '../subscriptions/quota';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { PrismaRepository, PrismaTransaction } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@postmill-ai/nestjs-libraries/dtos/posts/create.post.dto';
@@ -750,7 +752,7 @@ export class PostsRepository {
           {
             deletedAt: null,
             state: {
-              in: ['QUEUE'],
+              in: saasMode() ? ['QUEUE', 'PUBLISHING'] : ['QUEUE'],
             },
           },
           {
@@ -777,173 +779,179 @@ export class PostsRepository {
     brandId?: string,
     createdById?: string,
   ) {
-    const posts: Prisma.PostGetPayload<{
-      select: {
-        id: true;
-        state: true;
-        integration: {
-          select: {
-            id: true;
-            providerIdentifier: true;
-            providerVersion: true;
+    const write = async (db: Pick<Prisma.TransactionClient, 'post' | 'tagsPosts' | 'tags'>) => {
+      const posts: Prisma.PostGetPayload<{
+        select: {
+          id: true;
+          state: true;
+          integration: {
+            select: {
+              id: true;
+              providerIdentifier: true;
+              providerVersion: true;
+            };
           };
         };
-      };
-    }>[] = [];
-    const uuid = uuidv4();
+      }>[] = [];
+      const uuid = uuidv4();
 
-    for (const value of body.value) {
-      const updateData = (type: 'create' | 'update') => ({
-        publishDate: dayjs(date).toDate(),
-        integration: {
-          connect: {
-            id: body.integration.id,
-            organizationId: orgId,
-          },
-        },
-        ...(posts?.[posts.length - 1]?.id
-          ? {
-              parentPost: {
-                connect: {
-                  id: posts[posts.length - 1]?.id,
-                },
-              },
-            }
-          : type === 'update'
-          ? {
-              parentPost: {
-                disconnect: true,
-              },
-            }
-          : {}),
-        content: value.content,
-        delay: value.delay || 0,
-        group: uuid,
-        intervalInDays: inter ? +inter : null,
-
-        ...(type === 'create' ? { creationMethod } : {}),
-        ...(type === 'create' && createdById ? { createdById } : {}),
-        ...(state === 'update'
-          ? {}
-          : {
-              state:
-                state === 'draft' ? ('DRAFT' as const) : ('QUEUE' as const),
-            }),
-        image: JSON.stringify(value.image),
-        settings: JSON.stringify(body.settings),
-        ...(state === 'draft' && campaignId ? { approvalStatus: 'pending' as const } : {}),
-        organization: {
-          connect: {
-            id: orgId,
-          },
-        },
-      });
-
-      posts.push(
-        await this._post.model.post.upsert({
-          where: {
-            // 0.1: org-scope the upsert key (extendedWhereUnique). A client-supplied
-            // `value.id` belonging to another org fails this where and falls through to
-            // `create` (which never sets `id`, so a fresh server cuid is minted) — closing
-            // the cross-tenant hijack and id-squatting.
-            id: value.id || uuidv4(),
-            organizationId: orgId,
-          },
-          create: { ...updateData('create'), ...(campaignId ? { campaign: { connect: { id: campaignId } } } : {}), ...(brandId ? { brand: { connect: { id: brandId } } } : {}) },
-          update: {
-            ...updateData('update'),
-
-          },
-          select: {
-            id: true,
-            state: true,
-            integration: {
-              select: {
-                id: true,
-                providerIdentifier: true,
-                providerVersion: true,
-              },
+      for (const value of body.value) {
+        const updateData = (type: 'create' | 'update') => ({
+          publishDate: dayjs(date).toDate(),
+          integration: {
+            connect: {
+              id: body.integration.id,
+              organizationId: orgId,
             },
           },
-        })
-      );
+          ...(posts?.[posts.length - 1]?.id
+            ? {
+                parentPost: {
+                  connect: {
+                    id: posts[posts.length - 1]?.id,
+                  },
+                },
+              }
+            : type === 'update'
+            ? {
+                parentPost: {
+                  disconnect: true,
+                },
+              }
+            : {}),
+          content: value.content,
+          delay: value.delay || 0,
+          group: uuid,
+          intervalInDays: inter ? +inter : null,
 
-      if (posts.length === 1) {
-        await this._tagsPosts.model.tagsPosts.deleteMany({
-          where: {
-            post: {
-              id: posts[0].id,
-              organizationId: orgId,
+          ...(type === 'create' ? { creationMethod } : {}),
+          ...(type === 'create' && createdById ? { createdById } : {}),
+          ...(state === 'update'
+            ? {}
+            : {
+                state:
+                  state === 'draft' ? ('DRAFT' as const) : ('QUEUE' as const),
+              }),
+          image: JSON.stringify(value.image),
+          settings: JSON.stringify(body.settings),
+          ...(state === 'draft' && campaignId ? { approvalStatus: 'pending' as const } : {}),
+          organization: {
+            connect: {
+              id: orgId,
             },
           },
         });
 
-        if (tags.length) {
-          const tagsList = await this._tags.model.tags.findMany({
+        posts.push(
+          await db.post.upsert({
             where: {
-              orgId: orgId,
-              deletedAt: null,
-              name: {
-                in: tags.map((tag) => tag.label).filter((f) => f),
+              // 0.1: org-scope the upsert key (extendedWhereUnique). A client-supplied
+              // `value.id` belonging to another org fails this where and falls through to
+              // `create` (which never sets `id`, so a fresh server cuid is minted) — closing
+              // the cross-tenant hijack and id-squatting.
+              id: value.id || uuidv4(),
+              organizationId: orgId,
+            },
+            create: { ...updateData('create'), ...(campaignId ? { campaign: { connect: { id: campaignId } } } : {}), ...(brandId ? { brand: { connect: { id: brandId } } } : {}) },
+            update: {
+              ...updateData('update'),
+
+            },
+            select: {
+              id: true,
+              state: true,
+              integration: {
+                select: {
+                  id: true,
+                  providerIdentifier: true,
+                  providerVersion: true,
+                },
+              },
+            },
+          })
+        );
+
+        if (posts.length === 1) {
+          await db.tagsPosts.deleteMany({
+            where: {
+              post: {
+                id: posts[0].id,
+                organizationId: orgId,
               },
             },
           });
 
-          if (tagsList.length) {
-            await this._post.model.post.update({
+          if (tags.length) {
+            const tagsList = await db.tags.findMany({
               where: {
-                id: posts[posts.length - 1].id,
-                organizationId: orgId,
-              },
-              data: {
-                tags: {
-                  createMany: {
-                    data: tagsList.map((tag) => ({
-                      tagId: tag.id,
-                    })),
-                  },
+                orgId: orgId,
+                deletedAt: null,
+                name: {
+                  in: tags.map((tag) => tag.label).filter((f) => f),
                 },
               },
             });
+
+            if (tagsList.length) {
+              await db.post.update({
+                where: {
+                  id: posts[posts.length - 1].id,
+                  organizationId: orgId,
+                },
+                data: {
+                  tags: {
+                    createMany: {
+                      data: tagsList.map((tag) => ({
+                        tagId: tag.id,
+                      })),
+                    },
+                  },
+                },
+              });
+            }
           }
         }
       }
+
+      const previousPost = body.group
+        ? (
+            await db.post.findFirst({
+              where: {
+                group: body.group,
+                // 0.2: org-scope the group cleanup so a guessed foreign group uuid
+                // can't leak a foreign post id or soft-delete another org's thread.
+                organizationId: orgId,
+                deletedAt: null,
+                parentPostId: null,
+              },
+              select: {
+                id: true,
+              },
+            })
+          )?.id!
+        : undefined;
+
+      if (body.group) {
+        await db.post.updateMany({
+          where: {
+            group: body.group,
+            // 0.2: org-scope the group cleanup (see above).
+            organizationId: orgId,
+            deletedAt: null,
+          },
+          data: {
+            parentPostId: null,
+            deletedAt: new Date(),
+          },
+        });
+      }
+
+      return { previousPost, posts };
+    };
+    if (saasMode() && state !== 'draft') {
+      return this._transaction.model.$transaction(tx => quotaWrite(tx, orgId, 'posts_per_month', write));
     }
-
-    const previousPost = body.group
-      ? (
-          await this._post.model.post.findFirst({
-            where: {
-              group: body.group,
-              // 0.2: org-scope the group cleanup so a guessed foreign group uuid
-              // can't leak a foreign post id or soft-delete another org's thread.
-              organizationId: orgId,
-              deletedAt: null,
-              parentPostId: null,
-            },
-            select: {
-              id: true,
-            },
-          })
-        )?.id!
-      : undefined;
-
-    if (body.group) {
-      await this._post.model.post.updateMany({
-        where: {
-          group: body.group,
-          // 0.2: org-scope the group cleanup (see above).
-          organizationId: orgId,
-          deletedAt: null,
-        },
-        data: {
-          parentPostId: null,
-          deletedAt: new Date(),
-        },
-      });
-    }
-
-    return { previousPost, posts };
+    return write({ post: this._post.model.post, tagsPosts: this._tagsPosts.model.tagsPosts, tags: this._tags.model.tags });
   }
 
   async getPostById(id: string, org: string) {

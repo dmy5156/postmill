@@ -1,3 +1,4 @@
+import { baselineTier } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { credentialRole } from '@postmill-ai/helpers/auth/tenant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
@@ -71,7 +72,7 @@ async function checkMcpAccess(
   // subscription-less hosted org must fail closed to STARTER (mcp:false) — mirrors
   // permissions.service.ts and users.controller.ts. Do NOT fall back to SELF_HOST_PLAN
   // here or every subscription-less hosted org would get free AGENCY-tier MCP access.
-  const tier = subscription?.subscriptionTier || 'STARTER';
+  const tier = subscription?.subscriptionTier || baselineTier();
   const plan = pricing[tier];
   if (!plan) {
     return { allowed: false, reason: 'Unknown subscription tier' };

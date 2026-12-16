@@ -51,6 +51,7 @@ function fakeCapability(overrides: Record<string, any> = {}) {
 function build(capability = fakeCapability(), orgOverrides: Record<string, any> = {}) {
   const org = { ...ORG, ...orgOverrides };
   const subscriptionService = {
+    updateCoverage: vi.fn(),
     getSubscription: vi.fn().mockResolvedValue(null),
     getSubscriptionByOrganizationId: vi.fn().mockResolvedValue(null),
     createOrUpdateSubscription: vi.fn().mockResolvedValue({ ok: true }),
@@ -688,4 +689,52 @@ describe('checkSubscription + native verify', () => {
     capability.verifyPurchase.mockRejectedValue(new PaymentsWebhookVerificationError('bad receipt'));
     await expect(service.verifyNativePurchase(org as any, 'apple', { jws: 'x' })).rejects.toMatchObject({ status: 400 });
   });
+});
+
+it('binds SaaS coverage to verified state and suspends it after a successful refund', async () => {
+  vi.stubEnv('CREATORKIT_SAAS', 'true');
+  try {
+    const { service, subscriptionService } = build(fakeCapability({
+      refund: vi.fn().mockResolvedValue({ refunded: ['charge'], failed: [] }),
+    }));
+    const expiresAt = new Date(Date.now() + 60000);
+    await service.applyEvent('stripe', activated({}, { expiresAt }) as any);
+    expect(subscriptionService.createOrUpdateSubscription.mock.calls[0].at(-1)).toMatchObject({
+      coverageStatus: 'active', paidThrough: expiresAt, coverageRef: 'sub_1',
+    });
+    subscriptionService.getSubscription.mockResolvedValue({ provider: 'stripe', coverageRef: 'sub_1' });
+    await service.refundCharges('org-1', ['charge']);
+    expect(subscriptionService.updateCoverage).toHaveBeenCalledWith(
+      'org-1', 'stripe', 'sub_1', { coverageStatus: 'refunded' }
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('requires matching live provider evidence before restoring SaaS access on renewal', async () => {
+  vi.stubEnv('CREATORKIT_SAAS', 'true');
+  try {
+    const expiresAt = new Date(Date.now() + 60000);
+    const fetchSubscriptionState = vi.fn().mockResolvedValue(state({ expiresAt }));
+    const { service, subscriptionService, paymentEventRepository } = build(fakeCapability({ fetchSubscriptionState }));
+    subscriptionService.getSubscription.mockResolvedValue({
+      provider: 'stripe', coverageRef: 'sub_1', subscriptionTier: 'TEAM', identifier: 'u1',
+    });
+    subscriptionService.updateCoverage.mockResolvedValue({ count: 1 });
+    const event = {
+      type: 'payment.succeeded' as const, customerRef: 'cus_1', isAddon: false, currency: 'usd',
+      providerSubscriptionRef: 'sub_1', subscriptionStatus: 'active' as const,
+    };
+    await service.applyEvent('stripe', { ...event, providerSubscriptionRef: 'other' });
+    expect(subscriptionService.updateCoverage).not.toHaveBeenCalled();
+    expect(paymentEventRepository.setGracePeriod).not.toHaveBeenCalled();
+    await service.applyEvent('stripe', event);
+    expect(subscriptionService.updateCoverage).toHaveBeenCalledWith(
+      'org-1', 'stripe', 'sub_1', expect.objectContaining({ coverageStatus: 'active', paidThrough: expiresAt })
+    );
+    expect(paymentEventRepository.setGracePeriod).toHaveBeenCalledWith('cus_1', 'stripe', null);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

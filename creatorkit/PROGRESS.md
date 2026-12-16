@@ -3,7 +3,7 @@
 - [x] 01 Baseline and inventory — DONE
 - [x] 02 Brand and ownership — DONE (local acceptance checks)
 - [x] 03 Tenant boundaries — DONE (focused local tests)
-- [ ] 04 Free plan and fail-closed billing — TODO
+- [x] 04 Free plan and fail-closed billing — DONE (focused local acceptance checks)
 - [ ] 05 Paid AI enforcement — TODO
 - [ ] 06 Optional onboarding and free creator experience — TODO
 - [ ] 07 Credit wallet and metering — TODO
@@ -37,6 +37,14 @@
 - Node 24.22.3 and pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 86. node --test creatorkit/*.test.mjs passed 25. Focused Vitest run passed 198 in 13 suites covering auth middleware, public auth, policies, RBAC, resolver, API keys, organization service, data export, design share repository/service, AI Designer gateway, chat context and post activity. git diff --check passed.
 - The full install exceeds the machine file limit. The focused run used an isolated Vitest 4.1.11 config with local source aliases, Prisma 6.5 generated from the schema, stubbed injected service dependencies and Inngest error base, and direct imports of selected provider-kernel exports. No live database or provider calls. Full monorepo build, controller coverage suite, end-to-end support cookies and concurrent database transactions remain unverified. Run normal CI and two-workspace integration tests before release.
 - Next after review is Phase 04, free plan and billing defaults.
+
+### 04 Free plan and fail-closed billing
+
+- Started from e8892ff. Updated .env.example, agents/billing.md, libraries/helpers/src/billing, libraries/nestjs-libraries/src/{database/prisma,payments,chat,dashboard,inngest}, libraries/providers/{stripe,paypal}, apps/backend/src/{api/routes,services/auth} and apps/frontend/src/{app,components}. SaaS is opt-in. FREE sandbox defaults are one seat, one channel, ten monthly posts, 0.1 GiB and seven days of analytics. No unpaid trial grants paid coverage.
+- Generated Prisma 6.5 client in isolation. Used prisma migrate diff --from-empty against the prior schema, loaded a legacy TEAM fixture, then applied 20261216110000_creatorkit_coverage via prisma db execute in disposable PostgreSQL. SQL assertions confirmed TEAM, channel count and add-ons survived with unverified coverage. No production migrations or external charges.
+- Node 24.22.3, pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 87. node --test creatorkit/*.test.mjs passed 25. Focused Vitest 4.1.11 passed 176 across nine suites covering permissions, public auth, payment tiers and events, subscription service, liveness, coverage, add-ons and quota. Real PostgreSQL registration, competing storage writes, rollback and verified upgrade passed. git diff --check passed.
+- Focused Vitest used temporary source aliases and stubs for unrelated injected dependencies. Full installation exceeded the file limit. A partial tsc check failed on missing modules, type declarations and incomplete provider exports. Run full CI and provider sandbox tests before release. Other quota dimensions share the lock but were not individually raced. Historical admin refunds conservatively suspend coverage. External refunds without a provider termination event require separate reconciliation.
+- Reconcile legacy memberships before enabling SaaS as documented in agents/billing.md. Phase 05 is next for AI enforcement across all entry points.
 
 ## External approvals pending
 

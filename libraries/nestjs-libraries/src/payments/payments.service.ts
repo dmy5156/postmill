@@ -1,3 +1,5 @@
+import { verifiedCoverage, entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
+import { saasMode, configuredPaymentProviders } from '@postmill-ai/helpers/billing/payments.env';
 import {
   BadRequestException,
   HttpException,
@@ -243,10 +245,10 @@ export class PaymentsService {
   getPackages() {
     // Self-hosted instances have no provider: return an empty catalog rather
     // than letting a vendor 401 bubble up (the frontend force-logs-out on 401).
-    if (!this._config.billingEnabled()) {
+    if (!this._config.billingEnabled() || (saasMode() && !configuredPaymentProviders().length)) {
       return {};
     }
-    const plans = Object.entries(pricing).map(([name, plan]) => ({
+    const plans = Object.entries(pricing).filter(([key]) => key !== 'FREE').map(([name, plan]) => ({
       name,
       month: plan.month_price,
       year: plan.year_price,
@@ -315,7 +317,7 @@ export class PaymentsService {
     ) as Record<string, string>;
 
     const current = await this._subscriptionService.getSubscription(organizationId);
-    if (current && !current.isLifetime) {
+    if (current && current.subscriptionTier !== 'FREE' && !current.isLifetime) {
       const customerRef = await this._ensureCustomer(org, binding);
       const result = await this._require(binding, 'changePlan')({
         customerRef: customerRef!,
@@ -340,7 +342,7 @@ export class PaymentsService {
       email: user?.email || '',
       plan: this._plan(billing),
       period,
-      allowTrial,
+      allowTrial: !saasMode() && allowTrial,
       identifier,
       trackingRef,
       metadata,
@@ -383,7 +385,7 @@ export class PaymentsService {
 
   async changePlan(organizationId: string, userId: string, tier: BillingTier) {
     const current = await this._subscriptionService.getSubscription(organizationId);
-    const currentTier = current?.subscriptionTier || 'STARTER';
+    const currentTier = current?.subscriptionTier === 'FREE' ? 'STARTER' : current?.subscriptionTier || 'STARTER';
     if (currentTier === tier) {
       return { ok: true };
     }
@@ -526,10 +528,20 @@ export class PaymentsService {
   async refundCharges(organizationId: string, chargeIds: string[]) {
     const org = await this._org(organizationId);
     const binding = await this._bind(org);
-    return this._require(binding, 'refund')(this._requireCustomer(binding), chargeIds);
+    const current = saasMode() ? await this._subscriptionService.getSubscription(organizationId) : null;
+    const result = await this._require(binding, 'refund')(this._requireCustomer(binding), chargeIds);
+    // The refund API does not identify the invoice period. Suspend access
+    // pending reconciliation instead of assuming the refunded period is paid.
+    if (current && current.provider === binding.providerId && result.refunded.length) {
+      await this._subscriptionService.updateCoverage(
+        organizationId, binding.providerId, current.coverageRef, { coverageStatus: 'refunded' }
+      );
+    }
+    return result;
   }
 
   async lifetimeDeal(organizationId: string, code: string) {
+    if (saasMode()) return { success: false };
     const current = await this._subscriptionService.getSubscriptionByOrganizationId(organizationId);
     if (current && !current?.isLifetime) {
       throw new Error('You already have a non lifetime subscription');
@@ -627,7 +639,8 @@ export class PaymentsService {
       await this.applyEvent(providerId, event, capability);
     }
     const subscription = await this._subscriptionService.getSubscription(org.id);
-    return { ok: !!subscription, tier: subscription?.subscriptionTier ?? null };
+    const active = entitled(subscription);
+    return { ok: !!active, tier: active?.subscriptionTier ?? null };
   }
 
   // ---------------------------------------------------------------- webhooks
@@ -702,7 +715,18 @@ export class PaymentsService {
           return { ok: false };
         }
         const state = event.state;
+        if (saasMode()) {
+          const previous = await this._subscriptionService.getSubscription(org.id);
+          if (previous?.coverageStatus === 'refunded' && previous.provider === providerId &&
+              previous.coverageRef === state.providerSubscriptionRef) {
+            // Metadata-only changes cannot undo a refund.
+            return { ok: false };
+          }
+        }
         if (state.status === 'incomplete') {
+          if (saasMode()) await this._subscriptionService.updateCoverage(
+            org.id, providerId, state.providerSubscriptionRef, { coverageStatus: 'pending' }
+          );
           return { ok: false };
         }
         if (event.requiresCardCheck && org.allowTrial && cap.capabilities.cardCheck && cap.verifyPaymentMethod) {
@@ -744,7 +768,8 @@ export class PaymentsService {
           state.cancelAt ? Math.floor(state.cancelAt.getTime() / 1000) : null,
           undefined,
           org.id,
-          providerId
+          providerId,
+          ...(saasMode() ? [verifiedCoverage(state)] as const : [] as const)
         );
         if (state.pendingTier && state.pendingTier !== state.tier) {
           await this._subscriptionService.setPendingTier(org.id, state.pendingTier);
@@ -752,8 +777,15 @@ export class PaymentsService {
         return result;
       }
       case 'subscription.past_due':
-      case 'payment.failed':
-        return this._enterGracePeriod(providerId, cap, event.customerRef, event.providerSubscriptionRef);
+      case 'payment.failed': {
+        const result = await this._enterGracePeriod(providerId, cap, event.customerRef, event.providerSubscriptionRef);
+        if ('grace' in result && result.grace && saasMode() && org && event.providerSubscriptionRef) {
+          await this._subscriptionService.updateCoverage(
+            org.id, providerId, event.providerSubscriptionRef, { coverageStatus: 'failed' }
+          );
+        }
+        return result;
+      }
       case 'subscription.canceled': {
         await this._subscriptionService.deleteSubscription(event.customerRef, providerId);
         if (org) {
@@ -766,10 +798,31 @@ export class PaymentsService {
         if (event.isAddon) {
           return { ok: true };
         }
-        if (event.subscriptionStatus === 'active' || event.subscriptionStatus === 'trialing') {
+        if (!saasMode() && (event.subscriptionStatus === 'active' || event.subscriptionStatus === 'trialing')) {
           await this._paymentEventRepository.setGracePeriod(event.customerRef, providerId, null);
         }
         const dbSub = org ? await this._subscriptionService.getSubscription(org.id) : null;
+        let verifiedRenewal = false;
+        if (saasMode() && org && dbSub && cap.fetchSubscriptionState &&
+            event.providerSubscriptionRef && dbSub.provider === providerId &&
+            (!dbSub.coverageRef || dbSub.coverageRef === event.providerSubscriptionRef)) {
+          const live = await cap.fetchSubscriptionState({
+            customerRef: event.customerRef, providerSubscriptionRef: event.providerSubscriptionRef,
+          });
+          if (live && live.providerSubscriptionRef === event.providerSubscriptionRef &&
+              (dbSub.coverageStatus !== 'refunded' ||
+                (live.expiresAt && dbSub.paidThrough && live.expiresAt > dbSub.paidThrough)) &&
+              live.identifier === dbSub.identifier && live.tier === (dbSub.pendingTier ?? dbSub.subscriptionTier)) {
+            const evidence = verifiedCoverage(live);
+            const updated = await this._subscriptionService.updateCoverage(
+              org.id, providerId, dbSub.coverageRef, evidence
+            );
+            verifiedRenewal = updated.count === 1 && !!evidence.verifiedAt;
+            if (verifiedRenewal) {
+              await this._paymentEventRepository.setGracePeriod(event.customerRef, providerId, null);
+            }
+          }
+        }
         // Conversion tracking wants the real charge; an adapter that cannot
         // normalize the amount (Google RTDN) skips it rather than attributing the
         // list price to a prorated or discounted payment.
@@ -783,7 +836,7 @@ export class PaymentsService {
         }
         // Apply a scheduled downgrade now that the period has been paid for and
         // the new price is in effect.
-        if (org && dbSub?.pendingTier) {
+        if ((!saasMode() || verifiedRenewal) && org && dbSub?.pendingTier && dbSub.pendingTier !== 'FREE') {
           await this._subscriptionService.modifySubscriptionByOrg(
             org.id,
             pricing[dbSub.pendingTier].channel,

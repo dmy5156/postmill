@@ -195,7 +195,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                 jakartaSans.className
               )}
             >
-              {user.tier === 'FREE' && isGeneral && billingEnabled ? (
+              {user.tier === 'FREE' && !user.saasMode && isGeneral && billingEnabled ? (
                 <FirstBillingComponent />
               ) : (
                 <>

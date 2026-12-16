@@ -1,3 +1,4 @@
+import { limitedWrite } from '../subscriptions/quota';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { WebhooksDto } from '@postmill-ai/nestjs-libraries/dtos/webhooks/webhooks.dto';
@@ -47,7 +48,7 @@ export class WebhooksRepository {
   }
 
   async createWebhook(orgId: string, body: WebhooksDto) {
-    const { id } = await this._webhooks.model.webhooks.upsert({
+    const { id } = await limitedWrite(this._webhooks, orgId, 'webhooks', db => db.webhooks.upsert({
       where: {
         id: body.id || uuidv4(),
         organizationId: orgId,
@@ -63,7 +64,7 @@ export class WebhooksRepository {
         name: body.name,
         events: body.events,
       },
-    });
+    }));
 
     await this._webhooks.model.webhooks.update({
       where: {

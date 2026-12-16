@@ -48,6 +48,7 @@ export function mergeEffectiveLimits(
 ): PlanInterface {
   const options: PlanInterface = { ...base };
 
+  if (base.current === 'FREE') return options;
   if (subscription) {
     for (const type of Object.keys(ADDONS) as (keyof typeof ADDONS)[]) {
       const { column, limitKey } = ADDONS[type];
