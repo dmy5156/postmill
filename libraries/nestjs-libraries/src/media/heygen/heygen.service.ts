@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { AIMediaJob } from '@prisma/client';
 import { safeFetch } from '@postmill-ai/nestjs-libraries/dtos/webhooks/safe.fetch';
@@ -85,6 +86,7 @@ export class HeyGenService {
   // ── Catalogs ──
 
   async listAvatars(orgId: string) {
+    await assertAi(orgId);
     const cacheKey = `heygen:v3:avatars:${orgId}`;
     const cached = await ioRedis.get(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -106,6 +108,7 @@ export class HeyGenService {
   }
 
   async listVoices(orgId: string) {
+    await assertAi(orgId);
     // v3 preview URLs can expire, so do not serve them from the one-hour catalog cache.
     const apiKey = await this._getApiKey(orgId);
     const voices = await listHeyGenVoices((url, init) => safeFetch(String(url), init), { apiKey });
@@ -131,6 +134,7 @@ export class HeyGenService {
     userId: string,
     params: CreateAvatarVideoParams,
   ): Promise<{ jobId: string }> {
+    await assertAi(orgId);
     if (!params.scenes?.length) {
       throw new ForbiddenException('At least one scene is required');
     }
@@ -158,6 +162,7 @@ export class HeyGenService {
     params: { folderId?: string | null; inputJson: string },
     payload: Record<string, unknown>,
   ): Promise<{ jobId: string }> {
+    await assertAi(orgId);
     const { key: apiKey, version } = await this._getConfig(orgId);
     // Create the ledger row first so the completion webhook can be addressed to it.
     const job = await this._lifecycle.createPendingJob({
@@ -174,6 +179,7 @@ export class HeyGenService {
     const webhook = this._lifecycle.webhookUrlFor(job.id, orgId);
 
     try {
+      await assertAi(orgId);
       const res = await safeFetch(`${BASE}/v3/videos`, {
         method: 'POST',
         headers: this._headers(apiKey),
@@ -206,6 +212,7 @@ export class HeyGenService {
     userId: string,
     params: { fileId: string; voiceId: string; inputText: string; dimension?: { width: number; height: number }; title?: string; folderId?: string | null },
   ): Promise<{ jobId: string }> {
+    await assertAi(orgId);
     const assetId = await this._uploadTalkingPhoto(orgId, params.fileId);
     return this._createVideoJob(orgId, userId, {
       folderId: params.folderId,
@@ -248,6 +255,7 @@ export class HeyGenService {
     userId: string,
     params: { voiceId: string; text: string; folderId?: string | null },
   ): Promise<{ jobId: string }> {
+    await assertAi(orgId);
     const { key: apiKey, version } = await this._getConfig(orgId);
 
     const job = await this._lifecycle.createPendingJob({
@@ -262,6 +270,7 @@ export class HeyGenService {
     });
 
     try {
+      await assertAi(orgId);
       const speech = await submitHeyGenTts((url, init) => safeFetch(String(url), init), {
         apiKey,
         voiceId: params.voiceId,
@@ -283,6 +292,7 @@ export class HeyGenService {
   // ── Video translation ──
 
   async listTranslateLanguages(orgId: string): Promise<{ languages: string[] }> {
+    await assertAi(orgId);
     const cacheKey = `heygen:v3:translate-langs:${orgId}`;
     const cached = await ioRedis.get(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -303,6 +313,7 @@ export class HeyGenService {
     userId: string,
     params: { fileId?: string; url?: string; languages: string[]; folderId?: string | null },
   ): Promise<{ jobs: Array<{ language: string; jobId: string }> }> {
+    await assertAi(orgId);
     if (!params.languages?.length) throw new ForbiddenException('Pick at least one language');
     const { key: apiKey, version } = await this._getConfig(orgId);
     const sourceUrl = params.url || (params.fileId ? await this._resolvePublicUrl(orgId, params.fileId) : null);
@@ -322,6 +333,7 @@ export class HeyGenService {
       });
       try {
         const webhook = this._lifecycle.webhookUrlFor(job.id, orgId);
+        await assertAi(orgId);
         const res = await safeFetch(`${BASE}/v3/video-translations`, {
           method: 'POST',
           headers: this._headers(apiKey),

@@ -1,7 +1,8 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import { Controller, Post, Body, HttpCode, HttpStatus, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsString, IsOptional, IsIn } from 'class-validator';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { GuardrailService } from '@postmill-ai/nestjs-libraries/ai/governance/guardrail.service';
 import { GuardrailViolation } from '@postmill-ai/nestjs-libraries/ai/governance/errors';
 
@@ -27,6 +28,7 @@ export class AiModerateController {
 
   @Post('/moderate')
   @HttpCode(HttpStatus.OK)
+  @PaidAi('posts:create')
   async moderate(@Body() body: ModerateRequest, @Req() req: Request): Promise<ModerateResponse> {
     const { content, direction = 'output' } = body;
     const orgId = (req as any).org?.id;

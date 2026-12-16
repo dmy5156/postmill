@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   Body,
   Controller,
@@ -419,6 +420,7 @@ export class PublicIntegrationsController {
   }
 
   @Post('/generate-video')
+  @PaidAi('media:create')
   async generateVideo(
     @GetOrgFromRequest() org: Organization,
     @Body() body: VideoDto
@@ -520,6 +522,7 @@ export class PublicIntegrationsController {
   }
 
   @Post('/video/function')
+  @PaidAi('media:create')
   async videoFunction(
     @GetOrgFromRequest() org: Organization,
     @Body() body: VideoFunctionDto

@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { OrgMediaProviderSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/media-providers/org-media-provider-settings.service';
 import { MediaJobLifecycleService } from '@postmill-ai/nestjs-libraries/database/prisma/media-providers/media-job-lifecycle.service';
@@ -75,6 +76,7 @@ export class DeepgramService {
     orgId: string,
     params: { fileId: string; model?: string; language?: string },
   ): Promise<TranscriptResult> {
+    await assertAi(orgId);
     const config = await this._orgMediaProviderSettings.getConfigForProvider(orgId, 'deepgram');
     const credentials = config?.credentials;
     if (!credentials || Object.keys(credentials).length === 0) {
@@ -92,6 +94,7 @@ export class DeepgramService {
 
     const { buffer, mimeType } = await this._readFile(orgId, params.fileId);
 
+    await assertAi(orgId);
     const { text, words } = await adapter.speechToTextWords(buffer, {
       credentials,
       model: params.model || 'nova-2',

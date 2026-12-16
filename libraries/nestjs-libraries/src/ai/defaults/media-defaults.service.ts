@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { DefaultsResolutionService } from './defaults-resolution.service';
 import { OrgDefaultModelRepository } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/org-default-model.repository';
@@ -69,6 +70,7 @@ export class MediaDefaultsService {
   }
 
   async getMediaDefaultsCatalog(orgId: string, category: string) {
+    await assertAi(orgId);
     const safeCategory = AI_MEDIA_CATEGORIES.find((c) => c === category);
     if (!safeCategory) {
       throw new BadRequestException(`Invalid media category: ${category}`);
@@ -266,6 +268,7 @@ export class MediaDefaultsService {
     category: string,
     orgId: string,
   ): Promise<{ id: string; label?: string }[] | undefined> {
+    await assertAi(orgId);
     try {
       const config = await this._orgMediaProviderSettings.getConfigForProvider(
         orgId,

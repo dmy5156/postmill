@@ -1,3 +1,7 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, AiAccessDenied, queuedActor } from '@postmill-ai/nestjs-libraries/ai/paid-access';
+import { assertAi, assertCurrentAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { AiSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/ai-settings.service';
@@ -64,6 +68,8 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
   private _logger = new Logger(RagService.name);
   private _sideTableInitialized = false;
   private _sideTableDimension: number | null = null;
+
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
 
   constructor(
     private _aiSettings: AiSettingsService,
@@ -204,6 +210,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
     content: string;
     brandProfileId?: string;
   }): Promise<void> {
+    await assertAi(params.organizationId);
     const enabled = await this._isRagEnabled(params.organizationId);
     if (!enabled) {
       throw new BadRequestException('RAG is not enabled for this organization');
@@ -238,6 +245,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
 
     try {
       const queueItem = JSON.stringify({
+        actor: queuedActor(),
         organizationId: params.organizationId,
         sourceType: params.sourceType,
         sourceId,
@@ -278,6 +286,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
     userId?: string,
     brandProfileId?: string,
   ): Promise<void> {
+    await assertAi(organizationId);
     const store = await this._resolveStore();
     const useExternal = store.kind === 'external';
 
@@ -536,6 +545,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
   async search(
     params: { organizationId: string; query: string; limit?: number; brandProfileId?: string },
   ): Promise<{ text: string; sourceType: string; sourceId: string; score: number }[]> {
+    await assertAi(params.organizationId);
     const enabled = await this._isRagEnabled(params.organizationId);
     if (!enabled) {
       throw new BadRequestException('RAG is not enabled for this organization');
@@ -643,6 +653,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
   }
 
   async backfill(organizationId?: string, userId?: string, brandProfileId?: string): Promise<{ indexed: number }> {
+    await assertAi(organizationId);
     const enabled = await this._isRagEnabled(organizationId);
     if (!enabled) {
       throw new BadRequestException('RAG is not enabled for this organization');
@@ -724,6 +735,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
   }
 
   async testConnection(settings: RagSettings): Promise<{ ok: boolean; error?: string }> {
+    await assertCurrentAi();
     if (isExternalStore(settings.vectorStore)) {
       // Required-field guards with friendly messages before probing.
       if (settings.vectorStore === 'qdrant' && !settings.qdrantUrl) {
@@ -825,7 +837,7 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
 
       const job = JSON.parse(item);
       try {
-        await this._doIndex(
+        const index = () => this._doIndex(
           job.organizationId,
           job.sourceType,
           job.sourceId,
@@ -835,13 +847,19 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
           undefined,
           job.brandProfileId,
         );
+        if (!saasMode()) await index();
+        else if (job.actor) {
+          await this.paidAi.member(job.organizationId, job.actor.userId, job.actor.permission, index);
+        } else {
+          await this.paidAi.worker(job.organizationId, 'index', index);
+        }
         await this._workerRedis.lrem(this._PROCESSING_KEY, 1, item);
       } catch (err) {
         this._logger.error(
           `RAG worker failed for ${job.sourceType}:${job.sourceId}: ${(err as Error).message}`,
         );
         await this._workerRedis.lrem(this._PROCESSING_KEY, 1, item);
-        await this._workerRedis.lpush(this._QUEUE_KEY, item);
+        if (!(err instanceof AiAccessDenied)) await this._workerRedis.lpush(this._QUEUE_KEY, item);
       }
     }
   }
@@ -853,7 +871,10 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
     content: string;
     brandProfileId?: string;
   }): void {
-    this.indexContent(params).catch((err) => {
+    const index = () => this.indexContent(params);
+    const pending = saasMode() ? this.paidAi.worker(params.organizationId, 'index', index) : index();
+    pending.catch((err) => {
+      if (err instanceof AiAccessDenied) return;
       this._logger.error(
         `[RAG] indexContent failed for ${params.sourceType}:${params.sourceId}`,
         { error: (err as Error).message },

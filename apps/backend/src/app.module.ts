@@ -1,3 +1,4 @@
+import { PaidAiInterceptor } from './services/ai/paid-ai.interceptor';
 import {
   Global,
   Module,
@@ -7,7 +8,7 @@ import {
 import { RequestIdMiddleware } from '@postmill-ai/backend/api/middleware/request-id.middleware';
 import { DatabaseModule } from '@postmill-ai/nestjs-libraries/database/prisma/database.module';
 import { ApiModule } from '@postmill-ai/backend/api/api.module';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PoliciesGuard } from '@postmill-ai/backend/services/auth/permissions/permissions.guard';
 import { OrgRbacGuard } from '@postmill-ai/backend/services/auth/rbac/org-rbac.guard';
 import { PublicApiModule } from '@postmill-ai/backend/public-api/public.api.module';
@@ -108,6 +109,7 @@ const scheduleModule = featureFlags.isEnabled('cron')
       provide: APP_GUARD,
       useClass: OrgRbacGuard,
     },
+    { provide: APP_INTERCEPTOR, useClass: PaidAiInterceptor },
     {
       provide: APP_FILTER,
       useClass: ProviderExceptionFilter,

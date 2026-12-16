@@ -1,3 +1,4 @@
+import { AiStatus, PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   Body,
   Controller,
@@ -22,11 +23,13 @@ export class MediaDefaultsController {
   constructor(private _mediaDefaultsService: MediaDefaultsService) {}
 
   @Get('/')
+  @AiStatus('media:read')
   async getMediaDefaults(@GetOrgFromRequest() org: Organization) {
     return this._mediaDefaultsService.getMediaDefaults(org.id);
   }
 
   @Put('/:category')
+  @PaidAi('ai-config:update')
   async setMediaDefault(
     @GetOrgFromRequest() org: Organization,
     @Param('category') category: string,
@@ -45,6 +48,7 @@ export class MediaDefaultsController {
 
   @Get('/catalog')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @PaidAi('ai-config:update')
   async getMediaDefaultsCatalog(
     @GetOrgFromRequest() org: Organization,
     @Query('category') category: string,

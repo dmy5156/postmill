@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   BadRequestException,
   Body,
@@ -339,6 +340,7 @@ export class PublicAnalyticsV1Controller {
   // configured" error, no env-key fallback).
   @Post('/narrate')
   @RequirePermission('analytics', 'read')
+  @PaidAi('analytics:read')
   async narrate(
     @GetOrgFromRequest() org: Organization,
     @Query() query: AnalyticsDateRangeDto,

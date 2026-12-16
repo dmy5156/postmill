@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   BadRequestException,
   Body,
@@ -186,6 +187,7 @@ export class AiSettingsController {
 
   @Put('/media-providers/:id')
   @RequirePermission('ai-config', 'manage')
+  @PaidAi('ai-config:manage')
   async saveMediaProvider(
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
@@ -220,6 +222,7 @@ export class AiSettingsController {
 
   @Post('/rag/backfill')
   @RequirePermission('ai-config', 'manage')
+  @PaidAi('ai-config:manage')
   async triggerRagBackfill(
     @GetUserFromRequest() user: User,
     @Body() body: TriggerRagBackfillDto,
@@ -259,6 +262,7 @@ export class AiSettingsController {
 
   @Put('/secret-settings')
   @RequirePermission('ai-config', 'manage')
+  @PaidAi('ai-config:manage')
   async updateSecretSettings(
     @GetUserFromRequest() user: User,
     @Body() body: UpdateSecretSettingsDto,
@@ -302,6 +306,7 @@ export class AiSettingsController {
 
   @Put('/org-providers/:orgId/:identifier')
   @RequirePermission('ai-config', 'manage')
+  @PaidAi('ai-config:manage')
   async upsertOrgProviderConfig(
     @GetUserFromRequest() user: User,
     @Param('orgId') orgId: string,

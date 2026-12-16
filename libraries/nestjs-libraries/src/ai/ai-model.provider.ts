@@ -1,3 +1,4 @@
+import { assertAi, assertCurrentAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -367,6 +368,7 @@ export class AIModelProvider {
     orgId?: string,
     options?: ReasoningOptions,
   ): Promise<T> {
+    await assertAi(orgId);
     let attemptedFallbackProvider: string | null = null;
     try {
       const config = await this._resolveWithRetry(scope, orgId, options);
@@ -377,10 +379,12 @@ export class AIModelProvider {
       let primaryErr: unknown;
       if (this._circuitBreaker.canAttempt(config.providerId)) {
         try {
+          await assertAi(orgId);
           const result = await fn(config);
           this._circuitBreaker.recordSuccess(config.providerId);
           return result;
         } catch (err) {
+          if (err instanceof AiAccessDenied) throw err;
           primaryErr = toProviderError(err, config.providerId, config.adapter, config.version);
           this._health.recordError(config.providerId);
           if (!isGovernanceError(err)) {
@@ -427,10 +431,12 @@ export class AIModelProvider {
             defaultSurface: SURFACE_DEFAULTS[scope],
           };
           try {
+            await assertAi(orgId);
             const result = await fn(fallbackConfig);
             this._circuitBreaker.recordSuccess(globalSettings.fallbackProvider);
             return result;
           } catch (fallbackErrRaw) {
+            if (fallbackErrRaw instanceof AiAccessDenied) throw fallbackErrRaw;
             const fallbackErr = toProviderError(
               fallbackErrRaw,
               globalSettings.fallbackProvider,
@@ -620,6 +626,7 @@ export class AIModelProvider {
     return async (prompt: string, _opts?: { size?: string; isVertical?: boolean; signal?: AbortSignal }) => {
       let result: any;
       try {
+        await assertAi(orgId);
         result = await (imageModel as any).doGenerate({
           prompt,
           n: 1,
@@ -680,6 +687,7 @@ export class AIModelProvider {
             if (!budgetCheck.allowed) {
               throw new BudgetExceeded(budgetCheck.reason || 'Budget exceeded', scope, orgId);
             }
+            await assertAi(orgId);
             const result = await (target as any).doEmbed(opts);
             await this._recordUsage({
               usage: result?.usage,
@@ -713,6 +721,7 @@ export class AIModelProvider {
       }
       let result: any;
       try {
+        await assertAi(orgId);
         result = await (raw as any).doGenerate({
           ...opts,
           prompt: this._sanitizePromptToolOutputs(opts?.prompt, providerId, modelId),
@@ -738,6 +747,7 @@ export class AIModelProvider {
       }
       let response: any;
       try {
+        await assertAi(orgId);
         response = await (raw as any).doStream({
           ...opts,
           prompt: this._sanitizePromptToolOutputs(opts?.prompt, providerId, modelId),
@@ -889,6 +899,7 @@ export class AIModelProvider {
       if (!budgetCheck.allowed) {
         throw new BudgetExceeded(budgetCheck.reason || 'Budget exceeded', scope, orgId);
       }
+      await assertAi(orgId);
       const result = await (raw as any).invoke(input, options);
       const usage = result?.usage_metadata;
       if (usage) {
@@ -912,6 +923,7 @@ export class AIModelProvider {
       if (!budgetCheck.allowed) {
         throw new BudgetExceeded(budgetCheck.reason || 'Budget exceeded', scope, orgId);
       }
+      await assertAi(orgId);
       const streamResult = await (raw as any).stream(input, options);
       if (!streamResult || typeof streamResult[Symbol.asyncIterator] !== 'function') {
         return streamResult;
@@ -1133,6 +1145,7 @@ export class AIModelProvider {
     brand: { instructions: string; language: string };
     effectiveSystem: string | undefined;
   }> {
+    await assertAi(options?.orgId);
     const brand = await this._loadBrandVoice(options?.orgId, options?.platform, options?.brandId);
     const resolvedSystem = options?.promptKey
       ? await this._resolvePromptTemplate(options.promptKey, options?.orgId)
@@ -1221,6 +1234,7 @@ export class AIModelProvider {
               temperature: config.defaultSurface?.temperature,
             });
 
+            await assertAi(options?.orgId);
             const result = await (model as any).doGenerate({ prompt: messages, abortSignal: options?.signal });
 
             const outputText = this._extractText(result);
@@ -1307,6 +1321,7 @@ export class AIModelProvider {
               temperature: config.defaultSurface?.temperature,
             });
 
+            await assertAi(options?.orgId);
             const result = await (model as any).doGenerate({
               prompt: finalMessages,
               responseFormat: { type: 'json' },
@@ -1361,6 +1376,7 @@ export class AIModelProvider {
     modelId: string | undefined,
     args: { prompt?: string; messages?: any[]; system?: string; temperature?: number; maxTokens?: number; imageUrl?: string | string[]; signal?: AbortSignal } = {},
   ): Promise<string> {
+    await assertAi(orgId);
     const creds = orgId ? await this._credentialsForProvider(orgId, providerId, version) : null;
     if (!creds) {
       throw new Error(AI_NOT_CONFIGURED_MESSAGE);
@@ -1419,6 +1435,7 @@ export class AIModelProvider {
         }
         let result: any;
         try {
+          await assertAi(orgId);
           result = await (model as any).doGenerate({ prompt: promptPayload, abortSignal: args.signal });
         } catch (err) {
           this._health.recordError(providerId);
@@ -1484,6 +1501,7 @@ export class AIModelProvider {
     modelId: string | undefined,
     args: { prompt?: string; messages?: any[]; system?: string; schema?: any; temperature?: number; signal?: AbortSignal } = {},
   ): Promise<T> {
+    await assertAi(orgId);
     const creds = orgId ? await this._credentialsForProvider(orgId, providerId, version) : null;
     if (!creds) {
       throw new Error(AI_NOT_CONFIGURED_MESSAGE);
@@ -1528,6 +1546,7 @@ export class AIModelProvider {
         ];
         let result: any;
         try {
+          await assertAi(orgId);
           result = await (model as any).doGenerate({
             prompt: promptPayload,
             responseFormat: { type: 'json' },
@@ -1659,6 +1678,7 @@ export class AIModelProvider {
           span.setAttribute(TelemetryService.ATTR_GEN_AI_REQUEST_MODEL, config.modelId);
           if (orgId) span.setAttribute('ai.organizationId', orgId);
 
+          await assertAi(orgId);
           const result = await (raw as any).doGenerate({ ...opts, prompt: guardedPrompt });
           const guardedResult = await this._applyOutputGuardrails(result, orgId);
           this._health.recordSuccess(config.providerId);
@@ -1683,6 +1703,7 @@ export class AIModelProvider {
           span.setAttribute(TelemetryService.ATTR_GEN_AI_REQUEST_MODEL, config.modelId);
           if (orgId) span.setAttribute('ai.organizationId', orgId);
 
+          await assertAi(orgId);
           const response = await (raw as any).doStream({ ...opts, prompt: guardedPrompt });
           const originalConsume = response?.consumeStream?.bind(response);
           if (originalConsume) {
@@ -1744,6 +1765,7 @@ export class AIModelProvider {
     creds?: Record<string, string>,
     version?: string,
   ): Promise<boolean | null> {
+    await assertCurrentAi();
     const adapter = this._resolveAI(adapterId, {
       credentials: creds,
       version,

@@ -1,3 +1,6 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   ConnectedSocket,
   MessageBody,
@@ -168,6 +171,8 @@ export class AiDesignerGateway
   @WebSocketServer()
   server!: Server;
 
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
+
   constructor(
     private readonly _service: AiDesignerService,
     private readonly _authContext: AuthContextResolver,
@@ -249,11 +254,32 @@ export class AiDesignerGateway
     }
   }
 
+  private async withPaidDesigner(client: Socket, run: () => Promise<unknown>) {
+    if (!saasMode()) return run();
+    const ctx = this._requireCtx(client);
+    if (!ctx) return this._emitError(client, 'not_ready');
+    return this.paidAi.member(ctx.orgId, ctx.userId, 'media:create', async () => {
+      try {
+        await assertAi(ctx.orgId);
+        return await run();
+      } catch (error) {
+        if (!(error instanceof AiAccessDenied)) throw error;
+        this._emitError(client, error.getStatus() === 402 ? 'AI_UPGRADE_REQUIRED' : 'AI_FORBIDDEN', {
+          message: error.message,
+        });
+      }
+    });
+  }
+
   @SubscribeMessage('start')
   async handleStart(
     @ConnectedSocket() client: Socket,
     @MessageBody() raw: unknown
   ) {
+    return this.withPaidDesigner(client, () => this.runStart(client, raw));
+  }
+
+  private async runStart(client: Socket, raw: unknown) {
     const ctx = await this._gate(client, 'start');
     if (!ctx) {
       return;
@@ -452,6 +478,10 @@ export class AiDesignerGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() raw: unknown
   ) {
+    return this.withPaidDesigner(client, () => this.runMessage(client, raw));
+  }
+
+  private async runMessage(client: Socket, raw: unknown) {
     const ctx = await this._gate(client, 'message');
     if (!ctx) {
       return;
@@ -546,6 +576,10 @@ export class AiDesignerGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() raw: unknown
   ) {
+    return this.withPaidDesigner(client, () => this.runFormSubmit(client, raw));
+  }
+
+  private async runFormSubmit(client: Socket, raw: unknown) {
     const ctx = await this._gate(client, 'form:submit');
     if (!ctx) {
       return;
@@ -611,6 +645,10 @@ export class AiDesignerGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() raw: unknown
   ) {
+    return this.withPaidDesigner(client, () => this.runAcceptPlan(client, raw));
+  }
+
+  private async runAcceptPlan(client: Socket, raw: unknown) {
     const ctx = await this._gate(client, 'accept:plan');
     if (!ctx) {
       return;
@@ -660,6 +698,10 @@ export class AiDesignerGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() raw: unknown
   ) {
+    return this.withPaidDesigner(client, () => this.runRevise(client, raw));
+  }
+
+  private async runRevise(client: Socket, raw: unknown) {
     const ctx = await this._gate(client, 'revise');
     if (!ctx) {
       return;

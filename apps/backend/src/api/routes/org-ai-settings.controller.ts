@@ -1,3 +1,4 @@
+import { AiStatus, PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   BadRequestException,
   Body,
@@ -40,12 +41,14 @@ export class OrgAiSettingsController {
 
   @Get('/config')
   @RequirePermission('settings', 'read')
+  @AiStatus('posts:create')
   async getConfig(@GetOrgFromRequest() org: Organization) {
     return this._defaultsService.getProviderConfigSummary(org.id);
   }
 
   @Put('/config/:identifier')
   @RequirePermission('settings', 'update')
+  @PaidAi('ai-config:update')
   async upsertConfig(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,
@@ -71,6 +74,7 @@ export class OrgAiSettingsController {
 
   @Post('/config/:identifier/set-active')
   @RequirePermission('settings', 'update')
+  @PaidAi('ai-config:update')
   async setActive(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,
@@ -87,6 +91,7 @@ export class OrgAiSettingsController {
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('/config/:identifier/test')
   @RequirePermission('settings', 'update')
+  @PaidAi('ai-config:update')
   async testConnection(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,
@@ -131,12 +136,14 @@ export class OrgAiSettingsController {
 
   @Get('/defaults')
   @RequirePermission('settings', 'read')
+  @AiStatus('posts:create')
   async getModelDefaults(@GetOrgFromRequest() org: Organization) {
     return this._defaultsService.getModelDefaults(org.id);
   }
 
   @Put('/defaults/:category')
   @RequirePermission('settings', 'update')
+  @PaidAi('ai-config:update')
   async setModelDefault(
     @GetOrgFromRequest() org: Organization,
     @Param('category') category: string,
@@ -156,6 +163,7 @@ export class OrgAiSettingsController {
 
   @Get('/defaults/catalog')
   @RequirePermission('settings', 'read')
+  @PaidAi('ai-config:update')
   async getModelDefaultsCatalog(
     @GetOrgFromRequest() org: Organization,
     @Query('category') category: string,

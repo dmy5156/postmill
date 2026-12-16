@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
@@ -26,6 +27,7 @@ export class DeepgramController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @PaidAi('media:create')
   transcribe(@Body() body: TranscribeDto, @GetOrgFromRequest() org: Organization) {
     return this._deepgram.transcribe(org.id, {
       fileId: body.fileId,

@@ -1,3 +1,6 @@
+import { Inject as InjectPolicy } from '@nestjs/common';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { PaidAiAccess, assertAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { RequestContext } from '@mastra/core/di';
@@ -49,6 +52,8 @@ export class AgentDigestActivity {
   private readonly _logger = new Logger(AgentDigestActivity.name);
   private _digestTimeoutMs = DIGEST_TIMEOUT_MS;
 
+  @InjectPolicy(PaidAiAccess) private readonly paidAi!: PaidAiAccess;
+
   constructor(
     private _preferenceService: NotificationPreferenceService,
     private _budgetService: BudgetService,
@@ -60,6 +65,19 @@ export class AgentDigestActivity {
   ) {}
 
   async generate(orgId: string): Promise<AgentDigestResult> {
+    if (!saasMode()) return this.generateDigest(orgId);
+    return this.paidAi.worker(orgId, 'digest', async () => {
+      try {
+        await assertAi(orgId, 'digest');
+        return await this.generateDigest(orgId);
+      } catch (error) {
+        if (!(error instanceof AiAccessDenied)) throw error;
+        return { threadId: randomUUID(), notified: false, skipped: true, reason: 'ai_access_denied' };
+      }
+    });
+  }
+
+  private async generateDigest(orgId: string): Promise<AgentDigestResult> {
     const threadId = randomUUID();
 
     const categoryEnabled = await this._preferenceService.orgHasCategoryEnabled(

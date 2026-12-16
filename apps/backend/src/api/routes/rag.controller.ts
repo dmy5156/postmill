@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   BadRequestException,
   Body,
@@ -67,6 +68,7 @@ export class RagController {
   @Post('/index')
   @RequirePermission('brands', 'update')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @PaidAi('brands:read')
   async indexContent(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
@@ -159,6 +161,7 @@ export class RagController {
   @Post('/search')
   @RequirePermission('brands', 'read')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @PaidAi('brands:read')
   async search(
     @GetOrgFromRequest() org: Organization,
     @Body() body: RagSearchDto,
@@ -181,6 +184,7 @@ export class RagController {
   @Post('/backfill')
   @RequirePermission('brands', 'update')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @PaidAi('brands:read')
   async triggerBackfill(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
@@ -324,6 +328,7 @@ export class RagController {
   @UseGuards(SuperAdminGuard)
   @RequirePermission('ai-config', 'update')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @PaidAi('brands:read')
   async testConnection(
     @GetUserFromRequest() user: User,
     @Body()

@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ioRedis } from '@postmill-ai/nestjs-libraries/redis/redis.service';
@@ -48,6 +49,7 @@ export class MediaStudioController {
   @Get('/:provider/models')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
   @RequirePermission('media', 'read')
+  @PaidAi('media:create')
   getModels(
     @Param('provider') provider: string,
     @Query('operation') operation: string,
@@ -62,6 +64,7 @@ export class MediaStudioController {
   @CheckPolicies([AuthorizationActions.Create, Sections.MEDIA])
   @RequirePermission('media', 'create')
   @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @PaidAi('media:create')
   async generate(
     @Param('provider') provider: string,
     @Body() body: MediaStudioGenerateDto,

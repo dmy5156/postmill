@@ -1,3 +1,4 @@
+import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { Injectable, Logger } from '@nestjs/common';
 import { AIModelProvider } from '@postmill-ai/nestjs-libraries/ai/ai-model.provider';
 
@@ -39,6 +40,7 @@ export class ReplicateEnhanceService {
     prompt: string,
     mode: 'positive' | 'negative',
   ): Promise<EnhanceResult> {
+    await assertAi(orgId);
     const trimmed = (prompt || '').trim();
     if (!trimmed) {
       return { text: prompt, enhanced: false };

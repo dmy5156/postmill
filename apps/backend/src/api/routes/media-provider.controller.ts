@@ -1,3 +1,4 @@
+import { PaidAi } from '@postmill-ai/backend/services/ai/paid-ai.interceptor';
 import {
   BadRequestException,
   Body,
@@ -47,6 +48,7 @@ export class MediaProviderController {
 
   @Put('/config/:identifier')
   @RequirePermission('media-config', 'manage')
+  @PaidAi('ai-config:update')
   async upsertConfig(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,
@@ -67,6 +69,7 @@ export class MediaProviderController {
 
   @Post('/config/:identifier/set-active')
   @RequirePermission('media-config', 'manage')
+  @PaidAi('ai-config:update')
   async setActive(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,
@@ -86,6 +89,7 @@ export class MediaProviderController {
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('/config/:identifier/test')
   @RequirePermission('media-config', 'manage')
+  @PaidAi('ai-config:update')
   async testConnection(
     @GetOrgFromRequest() org: Organization,
     @Param('identifier') identifier: string,

@@ -1,3 +1,4 @@
+import { PaidAiAccess } from '../../ai/paid-access';
 import { Global, Module, OnModuleInit, Logger } from '@nestjs/common';
 import { setSocialFetchPorts } from '@postmill-ai/provider-kernel';
 import { getVpnDispatcher } from '@postmill-ai/nestjs-libraries/vpn/vpn.context';
@@ -156,6 +157,7 @@ import { OrgImportRepository } from '@postmill-ai/nestjs-libraries/database/pris
   controllers: [],
   providers: [
     PrismaService,
+    PaidAiAccess,
     PrismaRepository,
     PrismaTransaction,
     UsersService,
