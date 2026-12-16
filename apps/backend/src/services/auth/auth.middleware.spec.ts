@@ -123,6 +123,16 @@ describe('AuthMiddleware', () => {
     process.env.NODE_ENV = originalNodeEnv;
   });
 
+  it('rejects conflicting explicit workspace selectors before any handler or cookie write', async () => {
+    const req = mockReq({ headers: { auth: 'jwt', showorg: 'a' }, cookies: { showorg: 'b' } });
+    const res = mockRes();
+    await middleware.use(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.cookie).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(resolver.resolve).not.toHaveBeenCalled();
+  });
+
   it('throws HttpForbiddenException and clears the auth cookie when no auth is present', async () => {
     process.env.NOT_SECURED = 'true';
     process.env.NODE_ENV = 'production';

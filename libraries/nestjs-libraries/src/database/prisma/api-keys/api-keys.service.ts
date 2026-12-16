@@ -1,3 +1,4 @@
+import { credentialRole } from '@postmill-ai/helpers/auth/tenant';
 import { Injectable } from '@nestjs/common';
 import { ApiKeysRepository } from '@postmill-ai/nestjs-libraries/database/prisma/api-keys/api-keys.repository';
 import * as crypto from 'crypto';
@@ -26,7 +27,8 @@ export class ApiKeysService {
   }
 
   async findActiveByHash(hash: string) {
-    return this.repo.findActiveByHash(hash);
+    const key = await this.repo.findActiveByHash(hash);
+    return credentialRole(key) ? key : null;
   }
 
   async revokeKey(id: string, userId: string, orgId: string) {

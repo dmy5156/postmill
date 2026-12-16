@@ -62,6 +62,7 @@ function makeApiKey(overrides: Record<string, unknown> = {}) {
       subscription: { subscriptionTier: 'PRO', totalChannels: 10, isLifetime: false },
     },
     user: {
+        activated: true,
       id: 'user-1',
       email: 'user@example.com',
       isSuperAdmin: false,
@@ -213,6 +214,7 @@ describe('PublicAuthMiddleware', () => {
   it('sets req.org with the user\'s actual UserOrganization role and req.user on a valid key', async () => {
     const apiKey = makeApiKey({
       user: {
+        activated: true,
         id: 'user-1',
         isSuperAdmin: true, // must NOT win over the real membership role
         organizations: [
@@ -236,13 +238,14 @@ describe('PublicAuthMiddleware', () => {
     expect(req.org.id).toBe('org-1');
     expect(req.org.users[0].users.role).toBe('admin');
     expect(req.org.users[0].users.role).not.toBe('owner');
-    expect(req.user).toBe(apiKey.user);
+    expect(req.user).toEqual({ id: 'user-1', isSuperAdmin: false });
     expect(apiKeysService.touchLastUsed).toHaveBeenCalledWith('key-1', 'org-1');
   });
 
   it('uses the membership of the key\'s org, not another org the user belongs to', async () => {
     const apiKey = makeApiKey({
       user: {
+        activated: true,
         id: 'user-1',
         isSuperAdmin: false,
         organizations: [
@@ -261,32 +264,31 @@ describe('PublicAuthMiddleware', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('falls back to owner when the user has no UserOrganization but isSuperAdmin', async () => {
-    const apiKey = makeApiKey({
-      user: { id: 'user-1', isSuperAdmin: true, organizations: [] },
-    });
-    apiKeysService.findActiveByHash.mockResolvedValue(apiKey);
+  it.each([true, false])('rejects removed members even for platform admins (%s)', async isSuperAdmin => {
+    apiKeysService.findActiveByHash.mockResolvedValue(makeApiKey({
+      user: { id: 'user-1', activated: true, isSuperAdmin, organizations: [] },
+    }));
     const req = mockReq('pm_live_goodkey');
     const res = mockRes();
-
     await middleware.use(req, res, next);
-
-    expect(req.org.users[0].users.role).toBe('owner');
-    expect(next).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(req.org).toBeUndefined();
+    expect(next).not.toHaveBeenCalled();
+    expect(apiKeysService.touchLastUsed).not.toHaveBeenCalled();
   });
 
-  it('falls back to member when the user has no UserOrganization and is not a super admin', async () => {
-    const apiKey = makeApiKey({
-      user: { id: 'user-1', isSuperAdmin: false, organizations: [] },
-    });
-    apiKeysService.findActiveByHash.mockResolvedValue(apiKey);
-    const req = mockReq('pm_live_goodkey');
+  it.each(['pm_live_key', 'pos_token'])('denies disabled credential membership for %s', async token => {
+    const key = makeApiKey();
+    Object.assign(key.user.organizations[0], { disabled: true });
+    apiKeysService.findActiveByHash.mockResolvedValue(key);
+    oauthService.getOrgByOAuthToken.mockResolvedValue(key);
+    const req = mockReq(token);
     const res = mockRes();
-
     await middleware.use(req, res, next);
-
-    expect(req.org.users[0].users.role).toBe('member');
-    expect(next).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(req.org).toBeUndefined();
+    expect(next).not.toHaveBeenCalled();
+    expect(apiKeysService.touchLastUsed).not.toHaveBeenCalled();
   });
 
   it('routes a read (GET) pos_ token through OAuthService and maps to the granting user\'s real org role', async () => {
@@ -295,6 +297,7 @@ describe('PublicAuthMiddleware', () => {
       scope: 'mcp:read',
       organization: { id: 'org-1', subscription: { subscriptionTier: 'PRO' } },
       user: {
+        activated: true,
         id: 'user-1',
         organizations: [
           {
@@ -318,12 +321,24 @@ describe('PublicAuthMiddleware', () => {
     expect(next).toHaveBeenCalled();
   });
 
+  it('rejects a key paired with a different explicit workspace before touching it', async () => {
+    apiKeysService.findActiveByHash.mockResolvedValue(makeApiKey());
+    const req = mockReq('pm_live_key', 'POST', {showorg: 'org-2'});
+    const res = mockRes();
+    await middleware.use(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(req.org).toBeUndefined();
+    expect(apiKeysService.touchLastUsed).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it('rejects a read-only pos_ token on a write route with 403', async () => {
     oauthService.getOrgByOAuthToken.mockResolvedValue({
       organizationId: 'org-1',
       scope: 'mcp:read',
       organization: { id: 'org-1', subscription: { subscriptionTier: 'PRO' } },
       user: {
+        activated: true,
         id: 'user-1',
         organizations: [
           { organizationId: 'org-1', roleId: 'role-admin', roleRef: { id: 'role-admin', key: 'admin' } },
@@ -348,6 +363,7 @@ describe('PublicAuthMiddleware', () => {
       scope: 'mcp:read mcp:posts:write',
       organization: { id: 'org-1', subscription: { subscriptionTier: 'PRO' } },
       user: {
+        activated: true,
         id: 'user-1',
         organizations: [
           { organizationId: 'org-1', roleId: 'role-admin', roleRef: { id: 'role-admin', key: 'admin' } },
@@ -457,3 +473,5 @@ describe('PublicAuthMiddleware', () => {
     });
   });
 });
+
+vi.mock('@postmill-ai/nestjs-libraries/auth/auth-context.resolver', () => ({ AuthContextResolver: class {} }));

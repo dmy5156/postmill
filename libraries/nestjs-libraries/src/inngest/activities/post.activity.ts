@@ -1,3 +1,4 @@
+import { assertPublishScope, currentChannel } from '@postmill-ai/helpers/auth/tenant';
 import { Injectable, Logger } from '@nestjs/common';
 import { PostsService } from '@postmill-ai/nestjs-libraries/database/prisma/posts/posts.service';
 import { NotificationService } from '@postmill-ai/nestjs-libraries/database/prisma/notifications/notification.service';
@@ -150,14 +151,9 @@ export class PostActivity {
   private async _withDecryptedIntegration(
     integration: Integration
   ): Promise<Integration> {
-    if ((integration as any)?.token) {
-      return integration;
-    }
-    const full = await this._integrationService.getIntegrationById(
-      integration.organizationId,
-      integration.id
+    return currentChannel(integration, (orgId, id) =>
+      this._integrationService.getIntegrationById(orgId, id)
     );
-    return ((full as unknown) as Integration) ?? integration;
   }
 
   async searchForMissingThreeHoursPosts() {
@@ -308,6 +304,7 @@ export class PostActivity {
     integration: Integration,
     posts: Post[]
   ) {
+    assertPublishScope(integration, posts);
     if (await this._bailIfDeleted(posts)) {
       return [];
     }
@@ -462,6 +459,7 @@ export class PostActivity {
   }
 
   async postSocial(integration: Integration, posts: Post[]) {
+    assertPublishScope(integration, posts);
     if (await this._bailIfDeleted(posts)) {
       return [];
     }

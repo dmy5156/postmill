@@ -482,7 +482,9 @@ describe('AiDesignerGateway _authenticate', () => {
       context: {
         user: fakeUser('u-impersonated'),
         org: fakeOrg('o-impersonated'),
-        isSuperAdmin: true,
+        isSuperAdmin: false,
+        impersonated: true,
+        expiresAt: 2_000_000_000,
         roleKey: 'member',
       },
     });
@@ -496,7 +498,8 @@ describe('AiDesignerGateway _authenticate', () => {
 
     expect(result?.ctx.userId).toBe('u-impersonated');
     expect(result?.ctx.orgId).toBe('o-impersonated');
-    expect(result?.ctx.isSuperAdmin).toBe(true);
+    expect(result?.ctx.isSuperAdmin).toBe(false);
+    expect(result?.ctx.supportExpires).toBe(2_000_000_000);
   });
 
   it('reads requestedSessionId from handshake.auth only, not query', async () => {
@@ -722,7 +725,7 @@ describe('AiDesignerGateway _joinSessionRoom', () => {
 
     await gw._joinSessionRoom(client, 'own-session', ctx);
 
-    expect(client.join).toHaveBeenCalledWith('session:own-session');
+    expect(client.join).toHaveBeenCalledWith('session:o1:u1:own-session');
     expect(client.emit).toHaveBeenCalledWith(
       'session:state',
       expect.objectContaining({ session: expect.objectContaining({ id: 'own-session' }) })
@@ -764,8 +767,8 @@ describe('AiDesignerGateway _joinSessionRoom', () => {
       'u1',
       { state: 'awaiting_plan' }
     );
-    expect(gw.server.to).toHaveBeenCalledWith('session:stuck-session');
-    expect(client.join).toHaveBeenCalledWith('session:stuck-session');
+    expect(gw.server.to).toHaveBeenCalledWith('session:o1:u1:stuck-session');
+    expect(client.join).toHaveBeenCalledWith('session:o1:u1:stuck-session');
     expect(client.emit).toHaveBeenCalledWith(
       'session:state',
       expect.objectContaining({
@@ -800,7 +803,7 @@ describe('AiDesignerGateway _joinSessionRoom', () => {
     await gw._joinSessionRoom(client, 'fresh-session', ctx);
 
     expect(service.updateSession).not.toHaveBeenCalled();
-    expect(client.join).toHaveBeenCalledWith('session:fresh-session');
+    expect(client.join).toHaveBeenCalledWith('session:o1:u1:fresh-session');
   });
 });
 
@@ -1447,3 +1450,7 @@ describe('AiDesignerGateway input policy fast-fail', () => {
     );
   });
 });
+
+vi.mock('@postmill-ai/nestjs-libraries/auth/auth-context.resolver', () => ({
+  AuthContextResolver: class {},
+}));

@@ -1,3 +1,4 @@
+import { matchesInvite } from '@postmill-ai/helpers/auth/tenant';
 import { brand } from '@postmill-ai/helpers/brand';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Provider, User, UserOrganization } from '@prisma/client';
@@ -132,7 +133,7 @@ export class AuthService {
     body: CreateOrgUserDto | LoginUserDto,
     ip: string,
     userAgent: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string; roleId?: string }
+    addToOrg?: boolean | { email?: string; orgId: string; role: 'USER' | 'ADMIN'; id: string; roleId?: string }
   ) {
     let user: User;
     let addedOrg: UserOrganization | false = false;
@@ -143,6 +144,9 @@ export class AuthService {
       }
       if (body instanceof CreateOrgUserDto) {
         body.email = body.email.toLowerCase();
+      }
+      if (addToOrg && typeof addToOrg !== 'boolean' && !matchesInvite(addToOrg, body.email)) {
+        throw new BadRequestException('Invitation belongs to another account');
       }
       const existingUser = await this._userService.getUserByEmail(body.email);
       if (body instanceof CreateOrgUserDto) {
@@ -208,6 +212,7 @@ export class AuthService {
     }
 
     if (addToOrg && typeof addToOrg !== 'boolean' && !addedOrg) {
+      if (!matchesInvite(addToOrg, user.email)) throw new BadRequestException('Invitation belongs to another account');
       addedOrg = await this._organizationService.addUserToOrg(
         user.id,
         addToOrg.id,
@@ -237,7 +242,7 @@ export class AuthService {
 
     try {
       const getOrg: any = AuthChecker.verifyJWT(cookie);
-      if (dayjs(getOrg.timeLimit).isBefore(dayjs())) {
+      if (!getOrg.orgId || !getOrg.id || !getOrg.timeLimit || !dayjs(getOrg.timeLimit).isAfter(dayjs())) {
         return false;
       }
 
@@ -258,7 +263,7 @@ export class AuthService {
     body: CreateOrgUserDto,
     ip: string,
     userAgent: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string; roleId?: string }
+    addToOrg?: boolean | { email?: string; orgId: string; role: 'USER' | 'ADMIN'; id: string; roleId?: string }
   ): Promise<{ user: User; addedOrg: UserOrganization | false }> {
     const providerInstance = this._providerManager.getProvider(provider);
     const providerUser = await providerInstance.getUser(body.providerToken);
@@ -306,6 +311,7 @@ export class AuthService {
     let registrationOrgId: string;
 
     if (invited) {
+      if (!matchesInvite(invited, email)) throw new BadRequestException('Invitation belongs to another account');
       const created = await this._organizationService.createInvitedUser(
         registration,
         ip,

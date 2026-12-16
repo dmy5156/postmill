@@ -1,3 +1,4 @@
+import { credentialRole } from '@postmill-ai/helpers/auth/tenant';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { OAuthRepository } from '@postmill-ai/nestjs-libraries/database/prisma/oauth/oauth.repository';
 import { CreateOAuthAppDto } from '@postmill-ai/nestjs-libraries/dtos/oauth/create-oauth-app.dto';
@@ -308,7 +309,8 @@ export class OAuthService {
 
   async getOrgByOAuthToken(token: string) {
     const encrypted = this.lookupHash(token);
-    return this._oauthRepository.findByAccessToken(encrypted);
+    const grant = await this._oauthRepository.findByAccessToken(encrypted);
+    return credentialRole(grant) ? grant : null;
   }
 
   async getApprovedApps(userId: string) {

@@ -112,7 +112,13 @@ describe('ApiKeysService', () => {
 
   describe('findActiveByHash', () => {
     it('returns the active key for a hash', async () => {
-      const active = { id: 'key-1', revokedAt: null, expiresAt: null };
+      const active = {
+        id: 'key-1', revokedAt: null, expiresAt: null,
+        organizationId: 'org-1', organization: { id: 'org-1' },
+        user: { activated: true, organizations: [
+          { organizationId: 'org-1', disabled: false, roleRef: { key: 'viewer' } },
+        ] },
+      };
       repo.findActiveByHash.mockResolvedValue(active);
 
       const result = await service.findActiveByHash('some-hash');

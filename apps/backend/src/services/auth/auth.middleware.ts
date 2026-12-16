@@ -26,6 +26,7 @@ export const removeAuth = (res: Response) => {
 
 const NO_WORKSPACE_ROUTES = new Set([
   '/user/organizations',
+  '/user/change-org',
   '/user/join-org',
   '/user/logout',
 ]);
@@ -41,13 +42,26 @@ export class AuthMiddleware implements NestMiddleware {
       throw new HttpForbiddenException();
     }
 
+    // Recovery endpoints never act on the selected workspace. The switch
+    // handler independently checks its requested destination before setting cookies.
+    const recovery = NO_WORKSPACE_ROUTES.has(req.path) && req.path !== '/user/join-org';
+    const selected = req.headers.showorg ?? req.cookies.showorg;
+    if (!recovery && req.cookies.showorg !== undefined && req.cookies.showorg !== selected) {
+      res.status(403).json({ error: 'INVALID_WORKSPACE' });
+      return;
+    }
     const result = await this._authContextResolver.resolve({
       jwt: auth as string,
-      showOrgId: req.cookies.showorg || req.headers.showorg,
-      impersonateOrgUserId: req.cookies.impersonate || req.headers.impersonate,
+      showOrgId: recovery ? undefined : selected,
+      impersonateOrgUserId: req.path === '/user/logout'
+        ? undefined : req.cookies.impersonate || req.headers.impersonate,
     });
 
     if (result.ok === false) {
+      if (result.reason === 'invalid_workspace' || result.reason === 'invalid_support') {
+        res.status(403).json({ error: 'WORKSPACE_UNAVAILABLE' });
+        return;
+      }
       if (result.reason === 'no_org') {
         if (NO_WORKSPACE_ROUTES.has(req.path)) {
           // @ts-expect-error

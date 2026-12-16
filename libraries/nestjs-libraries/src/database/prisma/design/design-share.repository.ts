@@ -30,19 +30,19 @@ export class DesignShareRepository {
   findShareByDesign(orgId: string, designId: string) {
     return this._share.model.designShare.findFirst({
       where: { designId, organizationId: orgId },
-      include: { comments: commentList },
+      include: { comments: { ...commentList, where: { organizationId: orgId } } },
     });
   }
 
   findShareById(orgId: string, shareId: string) {
     return this._share.model.designShare.findFirst({
       where: { id: shareId, organizationId: orgId },
-      include: { comments: commentList },
+      include: { comments: { ...commentList, where: { organizationId: orgId } } },
     });
   }
 
-  findActiveByToken(token: string, now: Date) {
-    return this._share.model.designShare.findFirst({
+  async findActiveByToken(token: string, now: Date) {
+    const share = await this._share.model.designShare.findFirst({
       where: {
         token,
         enabled: true,
@@ -51,9 +51,14 @@ export class DesignShareRepository {
       },
       include: {
         design: { select: { id: true, organizationId: true, name: true, doc: true } },
-        comments: commentList,
+        comments: { ...commentList, select: { ...commentList.select, organizationId: true } },
       },
     });
+    if (!share || share.comments.some(c => c.organizationId !== share.organizationId)) return null;
+    return {
+      ...share,
+      comments: share.comments.map(({ organizationId, ...comment }) => comment),
+    };
   }
 
   saveShare(
@@ -69,7 +74,7 @@ export class DesignShareRepository {
   ) {
     const { resetApproval = false, ...shareData } = data;
     return this._share.model.designShare.upsert({
-      where: { designId },
+      where: { designId, organizationId: orgId },
       create: { organizationId: orgId, designId, ...shareData },
       update: {
         token: data.token,
@@ -78,7 +83,7 @@ export class DesignShareRepository {
         expiresAt: data.expiresAt,
         ...(resetApproval ? { approvedAt: null, approvedBy: null } : {}),
       },
-      include: { comments: commentList },
+      include: { comments: { ...commentList, where: { organizationId: orgId } } },
     });
   }
 

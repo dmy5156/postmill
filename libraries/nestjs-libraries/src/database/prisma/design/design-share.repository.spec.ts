@@ -110,3 +110,11 @@ describe('DesignShareRepository', () => {
     expect(call.include.comments.select).not.toHaveProperty('organizationId');
   });
 });
+
+it('does not return foreign comments on a valid share', async () => {
+  const { model, repository } = makeRepository();
+  model.designShare.findFirst.mockResolvedValue({
+    organizationId: 'a', comments: [{ organizationId: 'b', content: 'private' }],
+  });
+  expect(await repository.findActiveByToken('token', new Date())).toBeNull();
+});

@@ -1,3 +1,5 @@
+import { matchesInvite } from '@postmill-ai/helpers/auth/tenant';
+import { issueSupportGrant } from '@postmill-ai/helpers/auth/support-grant';
 import {
   Body,
   Controller,
@@ -174,35 +176,32 @@ export class UsersController {
       throw new HttpException('Unauthorized', 400);
     }
 
-    response.cookie('impersonate', id, {
-      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED || process.env.NODE_ENV !== 'development'
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
-      // Short-lived impersonation session (B5): 24h, not the 365-day cookie.
-      expires: new Date(Date.now() + 1000 * 60 * 60 * 24),
+    if (typeof id !== 'string' || !id) throw new HttpException('Invalid target', 403);
+    const target = await this._orgService.getUserOrg(id);
+    if (!target?.user.activated || !target.organization.users.some(
+      m => m.id === id && m.userId === target.user.id && !m.disabled && !!m.roleRef?.key
+    )) throw new HttpException('Invalid target', 403);
+    const { token, expires } = issueSupportGrant(user.id, id, target.organization.id);
+    await this._auditService.create({
+      organizationId: target.organization.id,
+      userId: user.id,
+      action: 'user.impersonate',
+      entity: 'user',
+      entityId: target.user.id,
+      details: JSON.stringify({ membershipId: id, actorOrg: organization.id, expires }),
     });
-
-    // Audit the privileged action (B4): actor super-admin + impersonated target + org.
-    try {
-      await this._auditService.create({
-        organizationId: organization.id,
-        userId: user.id,
-        action: 'user.impersonate',
-        entity: 'user',
-        entityId: id,
-        details: JSON.stringify({ targetUserId: id, actorUserId: user.id }),
-      });
-    } catch (err) {
-      this._logger.warn(`Failed to audit impersonation: ${(err as any)?.message}`);
-    }
-
+    const options = {
+      domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
+      httpOnly: true,
+      secure: !(process.env.NODE_ENV === 'development' && process.env.NOT_SECURED),
+      sameSite: 'lax' as const,
+      expires: new Date(expires),
+    };
+    response.cookie('impersonate', token, options);
+    response.cookie('showorg', target.organization.id, options);
     if (process.env.NODE_ENV === 'development' && process.env.NOT_SECURED) {
-      response.header('impersonate', id);
+      response.header('impersonate', token);
+      response.header('showorg', target.organization.id);
     }
   }
 
@@ -257,7 +256,7 @@ export class UsersController {
   ) {
     const getOrgFromCookie = this._authService.getOrgFromCookie(org);
 
-    if (!getOrgFromCookie) {
+    if (!getOrgFromCookie || !matchesInvite(getOrgFromCookie, user.email)) {
       return { id: null };
     }
 
@@ -276,20 +275,20 @@ export class UsersController {
 
   @Get('/organizations')
   async getOrgs(@GetUserFromRequest() user: User) {
-    // Guard `users[0]`: an org row with an empty `users` relation would throw
-    // here → 500 → the frontend org selector receives a non-array error body
-    // and crashes the whole tree (white screen on every page). Treat a missing
-    // membership row as not-disabled rather than 500ing.
-      return (await this._orgService.getOrgsByUserId(user.id)).filter(
-      (f) => !f.users?.[0]?.disabled
+    return (await this._orgService.getOrgsByUserId(user.id)).filter(
+      org => org.users?.[0]?.disabled === false
     );
   }
 
   @Post('/change-org')
-  changeOrg(
+  async changeOrg(
+    @GetUserFromRequest() user: User,
     @Body('id') id: string,
     @Res({ passthrough: true }) response: Response
   ) {
+    if (!(await this.getOrgs(user)).some(org => org.id === id)) {
+      throw new HttpException('Workspace unavailable', 403);
+    }
     response.cookie('showorg', id, {
       domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
       ...(!process.env.NOT_SECURED || process.env.NODE_ENV !== 'development'
