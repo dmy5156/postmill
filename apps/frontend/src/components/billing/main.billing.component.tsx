@@ -1,5 +1,6 @@
 'use client';
 
+import { UsagePanel } from './usage-panel';
 import { InrBilling } from './inr-billing';
 import { Slider } from '@postmill-ai/react/form/slider';
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
@@ -629,6 +630,7 @@ export const MainBillingComponent: FC<{
         }
       />
 
+      <UsagePanel />
       {finishTrial && <FinishTrial close={() => setFinishTrial(false)} />}
       <div className="flex gap-[16px] [@media(max-width:1024px)]:flex-col [@media(max-width:1024px)]:text-center">
         {Object.entries(pricing).filter(([key]) => key !== 'FREE').map(([name, values]) => (

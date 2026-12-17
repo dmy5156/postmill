@@ -1,3 +1,6 @@
+import { OperationsController, UsageController } from './routes/operations.controller';
+import { OperationsRepository } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/operations.repository';
+import { OperationsService } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/operations.service';
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { AuthController } from '@postmill-ai/backend/api/routes/auth.controller';
 import { AuthService } from '@postmill-ai/backend/services/auth/auth.service';
@@ -171,6 +174,8 @@ export const authenticatedController = [
   AiDesignerController,
   AdminProvidersController,
   AdminOrgsController,
+  OperationsController,
+  UsageController,
   // PROVIDER_REMEDIATION 3.1: `/providers/catalog` was fully anonymous. It is
   // org-agnostic but must be authenticated — it fingerprints the deployment's exact
   // release + the `verified:false` beta cohort. Moved into the authenticated group so
@@ -206,6 +211,8 @@ export const authenticatedController = [
     ...authenticatedController,
   ],
   providers: [
+    OperationsRepository,
+    OperationsService,
     AuthService,
     OpenaiService,
     ExtractContentService,

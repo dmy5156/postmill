@@ -120,6 +120,11 @@ export class PineconeVectorStoreAdapter implements VectorStoreAdapter {
     });
   }
 
+  async eraseWorkspace(organizationId: string) {
+    if (!organizationId) throw new Error('Workspace required');
+    await this._dataFetch('/vectors/delete', { filter: { organizationId: { $eq: organizationId } } });
+  }
+
   async removeSource(
     organizationId: string,
     sourceType: string,

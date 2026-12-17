@@ -164,6 +164,12 @@ export class RemotePgVectorStoreAdapter implements VectorStoreAdapter {
     }
   }
 
+  async eraseWorkspace(organizationId: string) {
+    if (!organizationId) throw new Error('Workspace required');
+    const pool = await this._getPool();
+    await pool.query(`DELETE FROM ${this._ident(this._table)} WHERE "organizationId" = $1`, [organizationId]);
+  }
+
   async removeSource(
     organizationId: string,
     sourceType: string,

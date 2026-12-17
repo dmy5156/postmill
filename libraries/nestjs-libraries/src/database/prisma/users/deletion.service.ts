@@ -1,3 +1,5 @@
+import { stageCleanup } from '../retention/workspace-cleanup';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
@@ -45,6 +47,7 @@ export class DeletionService {
     actor?: { userId?: string }
   ): Promise<{ id: string }> {
     await this._prisma.$transaction(async (tx) => {
+      if (saasMode()) await stageCleanup(tx, orgId);
       await this._teardownOrg(tx, orgId);
       await tx.organization.delete({ where: { id: orgId } });
     }, DeletionService.TX_OPTIONS);

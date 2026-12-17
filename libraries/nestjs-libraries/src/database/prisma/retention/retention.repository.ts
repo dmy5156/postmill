@@ -1,3 +1,4 @@
+import { cleanTarget, drainCleanup } from './workspace-cleanup';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { collectDocFileIds } from '@postmill-ai/nestjs-libraries/media/designer-doc/doc-file-refs';
@@ -20,6 +21,12 @@ export class RetentionRepository {
   static readonly MAX_BATCHES = 50; // ≤ 25k rows/table/run
 
   constructor(private readonly _prisma: PrismaService) {}
+
+  cleanupWorkspaces(removeVectors: (org: string, version: string) => Promise<void>) {
+    return drainCleanup(this._prisma, task => task.kind === 'vectors'
+      ? removeVectors(task.organizationId, task.target)
+      : cleanTarget(task));
+  }
 
   async deleteErrorsOlderThan(cutoff: Date): Promise<number> {
     const r = await this._prisma.errors.deleteMany({

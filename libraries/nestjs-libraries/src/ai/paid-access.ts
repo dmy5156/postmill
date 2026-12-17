@@ -116,6 +116,7 @@ export class PaidAiAccess {
   ): T {
     if (!saasMode()) return run();
     const verify = async (required?: string) => {
+      if (process.env.CREATORKIT_AI_SHUTDOWN === 'true') throw new AiAccessDenied();
       if (actor) {
         const [resource, action] = (required ?? actor.permission).split(':');
         if (!actor.userId || !resource || !action) throw new AiAccessDenied();
@@ -149,6 +150,7 @@ export class PaidAiAccess {
         where: { organizationId: orgId },
       });
       if (!sub || !hasPaidCoverage(sub)) throw new AiAccessDenied(true);
+      if (sub.aiPaused) throw new AiAccessDenied();
       if (feature === 'mcp' && !pricing[sub.subscriptionTier]?.mcp)
         throw new AiAccessDenied();
     };

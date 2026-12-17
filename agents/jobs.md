@@ -270,3 +270,5 @@ has an integration spec (`inngest-run.repository.int-spec.ts`, run via
 - [ ] Factory spec written with `vi.mock` on `inngest.client` + `captureFunctionHandler`/`createMockStep`; asserts id, trigger, step ids, activity calls.
 - [ ] New function appears in the Inngest dev UI (http://localhost:8288) after backend restart.
 - [ ] Did NOT add `@nestjs/schedule` `@Cron` for new work — Inngest cron instead.
+
+WorkspaceCleanup tasks survive SaaS workspace deletion and run during retention-purge. Stage IDs and location fingerprints only. Cleanup must be idempotent, scoped to the erased workspace, and fail on destination drift. A failed attempt stays queued. Avoid adding cleanup, billing or authorization rows to portable exports.

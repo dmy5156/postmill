@@ -18,6 +18,7 @@ import { PublicAnalyticsV1Controller } from '../../../public-api/routes/v1/publi
 import { AnnouncementsController } from '../announcements.controller';
 import { AutopostController } from '../autopost.controller';
 import { BillingController } from '../billing.controller';
+import { UsageController } from '../operations.controller';
 import { BrandsController } from '../brands.controller';
 import { ChannelConfigPerTenantController } from '../channel-config.per-tenant.controller';
 import { ContentPackController } from '../content-pack.controller';
@@ -93,6 +94,7 @@ const ADMIN_CONTROLLERS = new Set<string>([
   'AdminNotificationsController',
   'AdminProvidersController',
   'AdminOrgsController',
+  'OperationsController',
 ]);
 
 // Public, unauthenticated, or external-callback controllers.
@@ -145,6 +147,7 @@ const ORG_RESOURCE_CONTROLLERS: Array<{ name: string; ctor: any }> = [
   { name: 'AnnouncementsController', ctor: AnnouncementsController },
   { name: 'AutopostController', ctor: AutopostController },
   { name: 'BillingController', ctor: BillingController },
+  { name: 'UsageController', ctor: UsageController },
   { name: 'BrandsController', ctor: BrandsController },
   { name: 'ChannelConfigPerTenantController', ctor: ChannelConfigPerTenantController },
   { name: 'ContentPackController', ctor: ContentPackController },

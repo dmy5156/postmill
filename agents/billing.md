@@ -265,3 +265,7 @@ A confirmed invalid_api_key 401 from the native chat endpoint on gpt-4.1-mini
 can then initiate a separate metered request. Other providers, custom endpoints,
 other models, timeouts and ambiguous outcomes never trigger that switch.
 Removing the last customer key restores managed routing when eligible.
+
+## CreatorKit operations
+
+The platform-only operations API uses SuperAdminGuard. Keep customer usage scoped to the session and billing/manage. Credit adjustments and audit writes share the wallet transaction and advisory lock. Preserve pending holds, price approval and the lower of operator and deployment caps. See docs/operations-guide/creator-operations.md for action codes, shutdown and refund reconciliation.

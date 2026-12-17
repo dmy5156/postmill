@@ -4,6 +4,7 @@ import { RetentionRepository } from '@postmill-ai/nestjs-libraries/database/pris
 
 function makeRepository() {
   return {
+    cleanupWorkspaces: vi.fn().mockResolvedValue(0),
     deleteErrorsOlderThan: vi.fn().mockResolvedValue(2),
     deleteNotificationsOlderThan: vi.fn().mockResolvedValue(2),
     deleteIncompleteMultipartUploadsOlderThan: vi.fn().mockResolvedValue(2),
