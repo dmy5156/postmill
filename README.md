@@ -66,23 +66,36 @@ That's the 30-second tour — the full feature tour, with every screen, lives in
 
 ## 🚀 Quick Start
 
-```bash
-git clone https://github.com/postmill-ai/postmill-app.git
-cd postmill-app
-pnpm install
-cp .env.example .env                                   # then fill in your values
-docker compose -f docker/docker-compose.dev.yaml up -d        # postgres + redis
-pnpm run dev:minimal                                   # backend + frontend
-```
-
-The frontend runs on port `4200`. That's the development stack; for production, use the published Docker image with the root [`docker-compose.yaml`](./docker-compose.yaml):
+Use Node 24, pnpm 10.34.4, Git and Docker with Compose v2 supporting `up --wait` on Linux, macOS or WSL2. Allow about 25 GB free and 16 GB RAM for development. These are estimates.
 
 ```bash
-docker pull postmillai/postmill-app                    # Docker Hub
-docker pull ghcr.io/postmill-ai/postmill-app           # GitHub Container Registry (same image)
+git clone https://github.com/dmy5156/postmill.git
+cd postmill
+corepack enable
+corepack prepare pnpm@10.34.4 --activate
+node tools/local-dev.mjs
 ```
 
-Full setup, configuration reference, and deployment guide: [documentation](https://docs.postmill.ai).
+On a fresh clone this creates a private .env from [.env.local.example](.env.local.example), generates independent secrets, installs locked packages, waits for PostgreSQL 17, Redis 7 and Mailpit, applies migrations and starts the API and frontend. Use `node tools/local-dev.mjs --check` to initialize and check prerequisites without installing packages or starting services. Keep the generated secrets stable. The script preserves an existing .env and rejects conflicting local targets. For custom setups review any .env.dev.local overrides and run commands manually. Never use a shared or production database.
+
+Open [registration](http://localhost:4200/auth), follow the activation link in [Mailpit](http://127.0.0.1:8025) and sign in. The backend listens on 3000. Reserve 5432, 6379 and 1025 for PostgreSQL, Redis and captured SMTP. Use a trusted workstation and firewall the application ports. For jobs set USE_INNGEST=true in .env and rerun the command. The optional [Inngest server](http://localhost:8288) reaches the host API using host.docker.internal. Allow the Docker bridge to reach port 3000.
+
+After installation use `pnpm run dev:minimal` while the services are up. Stop the apps with Ctrl+C and stop dependencies with `docker compose -f docker/docker-compose.dev.yaml --profile jobs down`. The database volume persists. Existing volumes retain their original credentials. Back them up before any manual migration.
+
+### Verification
+
+Run `node --test creatorkit/*.test.mjs`, `pnpm run test` and `pnpm run build`. With both apps running against disposable local data, the following test creates a user and workspace, reads the activation link from Mailpit and signs in from a fresh session.
+
+```bash
+cd e2e
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+node local-signup.mjs
+```
+
+SaaS quotas are on. No API keys are needed for basic local work. Managed AI stays off until a paid workspace, wallet policy, positive quota and server key are configured. See [billing](agents/billing.md) and [.env.example](.env.example) for optional settings. Only use provider test credentials for sandbox rehearsals.
+
+The separate root Compose file builds this fork locally and requires JWT_SECRET and a container-reachable Redis endpoint. Its database and networking differ from the development stack. Follow the [staging runbook](deploy/staging/README.md) for release checks.
 
 ## 🔌 Channel setup
 
@@ -175,7 +188,7 @@ The full UI — composer, settings, media tools, analytics, and auth — ships i
 
 ## 🔒 Self-hosted & security-hardened
 
-Own your whole stack — posts, analytics, media, and provider credentials stay on infrastructure you control, deployed from the published Docker image (`ghcr.io/postmill-ai/postmill-app`, mirrored at `postmillai/postmill-app` on Docker Hub) and Compose setup.
+Build this fork from source and keep your data on infrastructure you control.
 
 Security runs through the application: secrets are encrypted at rest with AES-256-GCM, data access is scoped to each organization, and requests to user-supplied URLs are SSRF-checked across DNS lookups and redirects. Cookie-authenticated changes require CSRF protection, and production security headers, a Content Security Policy, API rate limits, and strict request validation add further safeguards. Bring your own object storage (S3 / R2 / Backblaze B2 / IDrive), swap in pluggable email and short-link providers, and optionally route outbound posting through per-channel VPN egress.
 

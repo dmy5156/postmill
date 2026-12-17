@@ -9,12 +9,10 @@ on:
       # trigger an image build.
       - 'v[0-9]*.[0-9]*.[0-9]*'
 
-# NOTE (postmill-ai): repointed to postmill-ai, added packages:write,
-# and simplified to a single amd64 build (the target host is amd64-only) that pushes
-# both :<tag> and :latest directly. The previous multi-arch matrix + manifest job is
-# removed because the org has no arm64 runner and only amd64 is deployed.
+# Keep publishing off until the fork's release and branding gates are approved.
 jobs:
   build-containers:
+    if: github.repository == 'dmy5156/postmill' && vars.CREATORKIT_PUBLISH_IMAGES == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -56,8 +54,8 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64 \
             -f Dockerfile \
-            -t ghcr.io/postmill-ai/postmill-app:${CONTAINERVER} \
-            -t ghcr.io/postmill-ai/postmill-app:latest \
+            -t ghcr.io/dmy5156/postmill:${CONTAINERVER} \
+            -t ghcr.io/dmy5156/postmill:latest \
             --build-arg NEXT_PUBLIC_VERSION=${NEXT_PUBLIC_VERSION} \
             --label org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY} \
             --label org.opencontainers.image.version=${CONTAINERVER} \
@@ -69,7 +67,7 @@ jobs:
 
       - name: Verify pushed image
         run: |
-          docker buildx imagetools inspect ghcr.io/postmill-ai/postmill-app:${{ github.ref_name }}
+          docker buildx imagetools inspect ghcr.io/dmy5156/postmill:${{ github.ref_name }}
 
       # imagetools inspect only reads registry metadata — it never starts the image, so a
       # container that cannot boot would publish green. The image has no CMD: its
@@ -77,7 +75,7 @@ jobs:
       # `next start`. Assert those files actually exist in the image.
       - name: Smoke-test the image entrypoint
         run: |
-          IMAGE=ghcr.io/postmill-ai/postmill-app:${{ github.ref_name }}
+          IMAGE=ghcr.io/dmy5156/postmill:${{ github.ref_name }}
           docker pull "$IMAGE"
           docker run --rm --entrypoint bash "$IMAGE" -c '
             set -e
@@ -97,7 +95,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          IMAGE=ghcr.io/postmill-ai/postmill-app:${TAG}
+          IMAGE=ghcr.io/dmy5156/postmill:${TAG}
           TARBALL=postmill-app-${TAG}-linux-amd64.tar.gz
           docker save "$IMAGE" | gzip -1 > "$TARBALL"
           sha256sum "$TARBALL" > "${TARBALL}.sha256"
@@ -122,7 +120,7 @@ jobs:
           Container image (linux/amd64):
 
           \`\`\`
-          docker pull ghcr.io/postmill-ai/postmill-app:${TAG}
+          docker pull ghcr.io/dmy5156/postmill:${TAG}
           \`\`\`
 
           Digest: \`${DIGEST}\`

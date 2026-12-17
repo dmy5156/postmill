@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added a one-command local SaaS setup with Mailpit, database readiness checks and a browser signup test.
+
 - Added an isolated CreatorKit staging rehearsal, source verification and backup recovery checks (2026-12-17).
 
 - Added audited SaaS operator controls, billing usage exports, provider invoice links and retryable workspace cleanup.

@@ -6,7 +6,7 @@
 #   docker compose -f docker/docker-compose.dev.yaml up -d
 #
 # Profiles:
-#   default (no --profile): postgres + redis only — enough for `pnpm run dev:minimal`
+#   default (no --profile): postgres + redis + Mailpit — enough for `pnpm run dev:minimal`
 #   --profile jobs:         also starts the Inngest dev server (requires USE_INNGEST=true)
 #   --profile tools:        also starts pgAdmin
 #   --profile jobs --profile tools: everything
@@ -19,7 +19,12 @@ name: postmill-app
 services:
   postmill-postgres:
     # ref: https://hub.docker.com/_/postgres
-    image: postgres:17-alpine # 17.0
+    image: postgres:17-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postmill-local -d postmill-db-local"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
     container_name: postmill-postgres
     restart: always
     environment:
@@ -29,17 +34,30 @@ services:
     volumes:
       - postgres-volume:/var/lib/postgresql/data
     ports:
-      - 5432:5432
+      - 127.0.0.1:5432:5432
     networks:
       - postmill-network
 
   postmill-redis:
     # ref: https://hub.docker.com/_/redis
-    image: redis:7-alpine
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     container_name: postmill-redis
     restart: always
     ports:
-      - 6379:6379
+      - 127.0.0.1:6379:6379
+    networks:
+      - postmill-network
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
       - postmill-network
 
@@ -52,11 +70,13 @@ services:
     profiles:
       - jobs
     restart: unless-stopped
-    # Discover the backend's Inngest handler over the Docker network. The dev server
+    # The API runs on the host under dev:minimal. The dev server
     # keeps retrying until the backend is up, so start order doesn't matter.
-    command: inngest dev -u http://postmill-app:3000/api/inngest
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: inngest dev -u http://host.docker.internal:3000/api/inngest
     ports:
-      - 8288:8288 # dev server UI + event API
+      - 127.0.0.1:8288:8288 # dev server UI + event API
     networks:
       - postmill-network
 
@@ -69,7 +89,7 @@ services:
       - tools
     restart: unless-stopped
     ports:
-      - 8081:80
+      - 127.0.0.1:8081:80
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: admin
