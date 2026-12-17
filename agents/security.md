@@ -27,19 +27,17 @@ member's identity for deferred member actions. Recheck at execution and avoid
 retrying permanent access denials. New AI surfaces need zero-dispatch tests
 plus a paid case that exercises actual membership and feature requirements.
 
-## AI keys — no env fallback
+## AI keys and managed SaaS access
 
-- **Never read `OPENAI_API_KEY` or any env AI key as a tenant fallback.** Why: a
-  deployment's env key must never be silently billed/used as a tenant's AI. Enforcement:
-  `AIModelProvider._resolveConfig` throws `AI_NOT_CONFIGURED_MESSAGE` when
-  `OrgAiSettingsService.getActiveProvider(orgId)` returns null —
-  `libraries/nestjs-libraries/src/ai/ai-model.provider.ts:241-248` (comment: the
-  pre-v3.6.0 env-`OPENAI_API_KEY` fallback was removed in v3.6.3).
-- No active AI provider for an org ⇒ AI is **OFF** for that org on all four surfaces:
-  `AiScope = 'utility' | 'generator' | 'agent' | 'mcp'`
-  (`libraries/providers/kernel/src/domains/ai.ts:58`; per-surface model defaults in
-  `SURFACE_DEFAULTS`, `ai-model.provider.ts:48-53`).
-- AI keys live in `AIOrgProviderConfig`, encrypted at rest (see Encryption below);
+- Never infer tenant credentials from OPENAI_API_KEY or other SDK environment defaults.
+- Only ManagedAiService may use CREATORKIT_ADMIN_OPENAI_KEY. Require SaaS mode,
+  verified paid access, a positive CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS cap,
+  and no saved tenant AI credentials. Disabled or failed customer credentials
+  still block admin billing. Check again and reserve each attempt before dispatch.
+- Keep the dedicated secret out of model settings, logs and responses. Send it
+  only to pinned OpenAI endpoints with redirects disabled. Without managed
+  eligibility or a configured provider, AI stays off.
+- Customer AI keys live in `AIOrgProviderConfig`, encrypted at rest (see Encryption below);
   decrypted per-request via `OrgAiSettingsService` → `EncryptionService`.
 
 ## ProviderKernel is the sole resolution path
@@ -342,8 +340,8 @@ plus a paid case that exercises actual membership and feature requirements.
      (`libraries/nestjs-libraries/src/integrations/channel-env-credentials.ts`, called
      at :370) powers click-connect when the org brought no keys.
 - The env path is **live, per-request, presence-based, never persisted** to a tenant
-  row — and **channels only**. AI, short-link, and other provider domains get NO env
-  fallback (their creds come from encrypted org config rows via the kernel).
+  row — and **channels only**. Never reuse this path for other domains.
+  Managed SaaS AI has its own authorization and metering rules above.
 
 ## Inbound comms webhooks — signed, token-routed, uniform 404
 

@@ -95,6 +95,14 @@ export class OpenAIAdapter implements AIProviderAdapter {
 
   // 0.4: SSRF-safe fetch, injected by the provider module's create(ctx). baseURL
   // is a free-text credential; without the safe fetch we must not validate it.
+  private managedTransport?: typeof globalThis.fetch;
+
+  withManagedTransport(transport: typeof globalThis.fetch) {
+    const isolated = new OpenAIAdapter();
+    isolated.managedTransport = transport;
+    return isolated;
+  }
+
   private _safeFetch?: SafeFetchPort;
 
   /** Inject the SSRF-safe fetch (called from the provider module's create/validate). */
@@ -103,6 +111,7 @@ export class OpenAIAdapter implements AIProviderAdapter {
   }
 
   private _sdkFetch(baseURL?: string): typeof globalThis.fetch | undefined {
+    if (this.managedTransport) return this.managedTransport;
     if (!baseURL || baseURL.replace(/\/+$/, '') === OPENAI_BASE_URL) return undefined;
     const safeFetch = this._safeFetch;
     if (!safeFetch) throw new Error('OpenAI custom base URL requires safe fetch');

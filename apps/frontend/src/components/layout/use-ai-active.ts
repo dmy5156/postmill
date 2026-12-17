@@ -1,5 +1,6 @@
 'use client';
 
+import { useUser } from '@postmill-ai/frontend/components/layout/user.context';
 import useSWR from 'swr';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
 
@@ -20,8 +21,10 @@ import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
  */
 export const useAiActive = (): boolean | undefined => {
   const fetch = useFetch();
+  const user = useUser();
+  const locked = !!user?.saasMode && !user.paidCoverage;
   const { data, isLoading } = useSWR(
-    '/settings/ai/config',
+    locked ? null : '/settings/ai/config',
     (url: string) => fetch(url).then((r) => r.json()),
     {
       revalidateOnFocus: false,
@@ -30,10 +33,10 @@ export const useAiActive = (): boolean | undefined => {
       fallbackData: undefined,
     }
   );
+  if (locked) return false;
   if (isLoading && !data) return undefined;
   return (
-    data?.active !== null &&
-    data?.active !== undefined &&
+    (data?.active != null || data?.managed === true) &&
     data?.agentReady === true
   );
 };

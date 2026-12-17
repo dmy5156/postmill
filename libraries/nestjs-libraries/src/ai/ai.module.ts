@@ -1,3 +1,4 @@
+import { ManagedAiService } from './managed-ai.service';
 import { Module, Global } from '@nestjs/common';
 import { AIModelProvider } from './ai-model.provider';
 import { TelemetryService } from './governance/telemetry.service';
@@ -26,6 +27,7 @@ import { VideoSegmentTransformService } from '@postmill-ai/nestjs-libraries/medi
 @Global()
 @Module({
   providers: [
+    ManagedAiService,
     AIModelProvider,
     TelemetryService,
     ProviderHealthService,
@@ -51,6 +53,7 @@ import { VideoSegmentTransformService } from '@postmill-ai/nestjs-libraries/medi
     VideoSegmentTransformService,
   ],
   exports: [
+    ManagedAiService,
     AIModelProvider,
     TelemetryService,
     ProviderHealthService,

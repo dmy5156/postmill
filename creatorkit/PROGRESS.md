@@ -5,7 +5,7 @@
 - [x] 03 Tenant boundaries — DONE (focused local tests)
 - [x] 04 Free plan and fail-closed billing — DONE (focused local acceptance checks)
 - [x] 05 Paid AI enforcement — DONE (focused local acceptance checks)
-- [ ] 06 Optional onboarding and free creator experience — TODO
+- [ ] 06 Optional onboarding and free creator experience — BLOCKED on browser acceptance
 - [ ] 07 Credit wallet and metering — TODO
 - [ ] 08 Hybrid AI gateway — TODO
 - [ ] 09 Razorpay and INR — TODO
@@ -52,7 +52,13 @@
 - Added a shared SaaS access policy and 80 paid HTTP handler annotations. Recheck active membership, permissions and coverage at execution, including model handles, tools, Designer socket mutations, BYOK tests, RAG, media adapters and background work. Retained self-host behavior, saved output reads, key deletion and non-AI rendering. Added upgrade messaging for the composer and shared AI errors.
 - Node 24.22.3 and pnpm 10.34.4. pnpm --filter ./libraries/helpers test passed 87. node --test creatorkit/*.test.mjs passed 25. Focused Vitest 4.1.11 passed 125 in seven suites covering paid-access, paid-access.int-spec, paid-ai.interceptor, tool-firewall, ai-designer.gateway, org-rbac.guard and chat/auth.context. Tests include zero-dispatch service probes, a direct route interceptor, a mocked Redis worker after expiry and real membership revocation, permission and coverage checks on disposable PostgreSQL. git diff --check passed.
 - tsc -p /tmp/p5 passed for the policy and interceptor with strict settings and Prisma 6.5. The partial workspace install still lacks dependencies. A broader isolated type check failed on missing modules and incomplete provider types. Vitest used temporary source aliases and stubs for unrelated imports and injected services. No live provider calls. The service matrix does not exercise every route over HTTP. Run full CI, browser, transport and provider sandbox tests before rollout.
-- Phase 06 is next for optional onboarding and the free creator experience.
+## Phase 06 — Optional onboarding and managed AI
+
+- Based on dmy5156/postmill 3d7ddc6. Updated apps/frontend/src/components/{setup,new-layout,layout,dashboard}, libraries/nestjs-libraries/src/{ai,database/prisma/organizations}, libraries/providers/{kernel,openai}, e2e/tests/94-setup-rbac.spec.ts, agents/security.md and .env.example.
+- Setup completion requires settings update permission and no AI configuration. Free and expired SaaS workspaces bypass automatic setup, skip AI discovery and usage requests, and see a static dashboard example.
+- Dedicated server-only OpenAI access requires paid authorization and no stored AI credentials. Both CREATORKIT_ADMIN_OPENAI_KEY and a positive CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS are required on API and workers. Defaults off. Each attempted dispatch reserves a Credits row of type managed_ai_request per workspace per UTC month. This safety cap includes retries and uncertain outcomes. It does not debit a customer wallet. No failed-key switch. Restricted models and paths for chat, embeddings and generated images.
+- node --test creatorkit/*.test.mjs passed 25. Focused vitest run passed 160 backend tests across 11 suites including managed-ai.int-spec, paid access, setup, organization and post.activity. Used disposable PostgreSQL and mocked outbound fetch, including concurrent final-slot reservations. Frontend vitest run passed 54 across setup-wizard, layout.component, use-ai-active, useAiUsage, dashboard.setup and dashboard.component. Temporary aliases and stubs isolated unrelated dependencies. Strict tsc -p /tmp/p5 passed for managed-ai.service.ts. git diff --check passed.
+- Partial monorepo dependencies prevent full builds and running Playwright here. Verify fresh signup through dashboard with network capture, invitees and expired subscriptions in browser CI. Run provider sandbox checks before enabling. No production secrets, database changes or live provider calls. Next is Phase 07 wallet and metering after acceptance.
 
 ## External approvals pending
 

@@ -498,6 +498,18 @@ describe('LayoutComponent throttling (C4)', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  it('bypasses setup when a SaaS workspace has no paid coverage', async () => {
+    mockUserResponse = {
+      ok: true, status: 200,
+      json: () => Promise.resolve({
+        ...stubbedUser, setupCompleted: false, saasMode: true, paidCoverage: false,
+      }),
+    };
+    render(<LayoutComponent><div>Manual tools</div></LayoutComponent>);
+    expect(await screen.findByText('Manual tools')).toBeDefined();
+    expect(mockReplace).not.toHaveBeenCalledWith('/setup');
+  });
+
   it('redirects to /setup only for a genuine incomplete-setup user', async () => {
     mockUserResponse = {
       ok: true,

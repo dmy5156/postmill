@@ -112,6 +112,7 @@ export class AiDefaultsService {
     active: ProviderConfigSummary | null;
     providers: ProviderConfigSummary[];
     agentReady: boolean;
+    managed?: boolean;
   }> {
     const active = await this._orgAiSettings.getActiveProvider(orgId);
     const allConfigs = await this._orgAiSettings.getProviders(orgId);
@@ -121,9 +122,12 @@ export class AiDefaultsService {
     // CopilotKit on this flag, so it must reflect actual agent resolution
     // (returns null on failure), not just the presence of an active row.
     let agentReady = false;
+    let managed = false;
     try {
       await assertAi(orgId);
-      agentReady = !!(await this._aiModelProvider.resolveConfigForScope('agent', orgId));
+      const config = await this._aiModelProvider.resolveConfigForScope('agent', orgId);
+      agentReady = !!config;
+      managed = config?.managed === true;
     } catch (error) {
       if (!(error instanceof AiAccessDenied)) throw error;
     }
@@ -136,6 +140,7 @@ export class AiDefaultsService {
       active: safeActive,
       providers: allConfigs.map((p: any) => ({ ...p, ...this._aiVersionMeta(p.identifier) })),
       agentReady,
+      ...(managed ? { managed: true } : {}),
     };
   }
 
