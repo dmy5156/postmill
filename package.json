@@ -16,6 +16,7 @@
   "packageManager": "pnpm@10.34.4",
   "scripts": {
     "dev": "pnpm run --filter ./apps/extension --filter ./apps/backend --filter ./apps/frontend --parallel dev",
+    "dev:local": "node tools/local-dev.mjs",
     "dev:minimal": "pnpm run --filter ./apps/backend --filter ./apps/frontend --parallel dev",
     "pm2": "pnpm run pm2-run",
     "publish-sdk": "pnpm run --filter ./apps/sdk release",

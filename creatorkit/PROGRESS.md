@@ -12,6 +12,7 @@
 - [x] 10 Social channels and media — DONE (focused local checks)
 - [x] 11 Admin and operations — DONE (focused local checks)
 - [ ] 12 Release rehearsal — BLOCKED (full CI, deployed browser checks and approvals)
+- [ ] 13 Local development — BLOCKED (full build, live app browser and provider sandbox)
 
 ## Evidence by phase
 
@@ -99,6 +100,13 @@
 ## Phase 12 — Release rehearsal
 
 Added deploy/staging, Dockerfile volume ownership, e2e/release-source.mjs and creatorkit/release.test.mjs. See [release report](release-report.md) for commands, evidence and pending sandbox cases. Local restore drill and 33 CreatorKit checks passed. NO-GO pending a larger CI runner, approved staging image and deployed verification. Follow [the staging runbook](../deploy/staging/README.md) next.
+
+## Phase 13 — Local development
+
+- See README Quick Start, .env.local.example, tools/local-dev.mjs and docker/docker-compose.dev.yaml. Root Compose builds the fork. The tag workflow targets the fork and requires explicit CREATORKIT_PUBLISH_IMAGES opt-in. Leave it off pending the Phase 12 release gates and public build arguments.
+- The local helper passed --check with Node 24 and pnpm 10.34.4 in a disposable directory. Both Compose configurations validated and all dev host ports resolved to loopback. PostgreSQL 17, Redis 7.4 and Mailpit passed up --wait. Prisma migrate deploy applied 52 migrations after database readiness. Redis returned PONG. SMTP capture and Chromium inbox inspection passed. Removed the disposable stack and volume.
+- node --test creatorkit/*.test.mjs passed 35 tests. Temporary focused Vitest harnesses passed 113 wallet, access and operator tests, 292 billing and authorization tests including mocked Razorpay, 72 auth service tests after resolving undici and 30 onboarding and billing UI tests in jsdom.
+- pnpm run build failed with next and cross-env missing after the prior disk-limited installation. e2e/local-signup.mjs stopped at connection refused on port 4200. Repeat the full bootstrap, build and browser tests on a larger runner. Exercise the jobs profile with the running API and run Razorpay test-mode checkout with approved test credentials. No provider transaction, image publication or deployment performed.
 
 ## External approvals pending
 
