@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added an isolated CreatorKit staging rehearsal, source verification and backup recovery checks (2026-12-17).
+
 - Added audited SaaS operator controls, billing usage exports, provider invoice links and retryable workspace cleanup.
 
 - Improved workspace OAuth isolation, removed tokens from analytics fan-out and added expiring platform S3 downloads.

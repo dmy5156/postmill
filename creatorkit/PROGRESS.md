@@ -11,7 +11,7 @@
 - [x] 09 Razorpay and INR — DONE (focused local checks)
 - [x] 10 Social channels and media — DONE (focused local checks)
 - [x] 11 Admin and operations — DONE (focused local checks)
-- [ ] 12 Release rehearsal — TODO
+- [ ] 12 Release rehearsal — BLOCKED (full CI, deployed browser checks and approvals)
 
 ## Evidence by phase
 
@@ -95,6 +95,10 @@
 - bash /tmp/p11/all passed 113 tests across 19 suites using isolated dependencies, unrelated service stubs, mocked remote calls and disposable PostgreSQL. Tested super-admin denial, atomic audit and duplicate adjustment handling, refund scope, secret exclusion, caps, shutdown, price pinning, membership revocation, real temporary file cleanup after a failed attempt, vector filters and two workspaces. bash /tmp/p6/run on usage-panel.spec.tsx and inr-billing.spec.tsx passed 5 jsdom tests. node --test creatorkit/*.test.mjs passed 25 tests.
 - Prisma 6.5 migrate diff, schema-destructive-guard, disposable db execute, client generation and zero-drift comparison passed. Focused tsc -p /tmp/p11 for operations repository and cleanup passed. git diff --check passed.
 - No production changes. Full build, browser, live refund, remote index, bucket, queue and retention rehearsal pending. Existing billing IDs remain for reconciliation. Verify third-party storage, former stores and backup retention separately. Next is Phase 12 release rehearsal.
+
+## Phase 12 — Release rehearsal
+
+Added deploy/staging, Dockerfile volume ownership, e2e/release-source.mjs and creatorkit/release.test.mjs. See [release report](release-report.md) for commands, evidence and pending sandbox cases. Local restore drill and 33 CreatorKit checks passed. NO-GO pending a larger CI runner, approved staging image and deployed verification. Follow [the staging runbook](../deploy/staging/README.md) next.
 
 ## External approvals pending
 

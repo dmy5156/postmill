@@ -1,0 +1,85 @@
+x-image: &fork ghcr.io/dmy5156/postmill@sha256:${STAGE_DIGEST:?fork image digest required}
+x-db: &db postgresql://stage:${STAGE_DB_PASSWORD:?required}@postgres:5432/stage
+services:
+  migrate:
+    image: *fork
+    networks: [private]
+    environment:
+      DATABASE_URL: *db
+    depends_on:
+      postgres: {condition: service_healthy}
+    entrypoint: [node, /app/node_modules/prisma/build/index.js]
+    command: [migrate, deploy, --schema, /app/libraries/nestjs-libraries/src/database/prisma/schema.prisma]
+  app:
+    image: *fork
+    restart: unless-stopped
+    networks: [private, edge]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      mail: {condition: service_started}
+    volumes:
+      - uploads:/uploads
+      - archives:/app/staging/archives
+    environment:
+      DATABASE_URL: *db
+      REDIS_URL: redis://:${STAGE_REDIS_PASSWORD:?required}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?required}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?required}
+      IS_GENERAL: "true"
+      CREATORKIT_SAAS: "true"
+      DISABLE_REGISTRATION: "true"
+      CREATORKIT_AI_SHUTDOWN: "true"
+      CREATORKIT_MANAGED_AI_DISABLED: "true"
+      MAIN_URL: https://${STAGE_HOST:?required}
+      FRONTEND_URL: https://${STAGE_HOST:?required}
+      NEXT_PUBLIC_BACKEND_URL: https://${STAGE_HOST:?required}/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      ORG_PORTABILITY_SPOOL_DIR: /app/staging/archives
+      USE_INNGEST: "true"
+      INNGEST_ENV: staging
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:?staging key required}
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:?staging key required}
+      INNGEST_SERVE_ORIGIN: https://${STAGE_HOST:?required}
+      INNGEST_SERVE_PATH: /api/inngest
+      EMAIL_PROVIDER: smtp
+      EMAIL_SMTP_HOST: mail
+      EMAIL_SMTP_PORT: "1025"
+      EMAIL_SMTP_SECURE: "false"
+      EMAIL_FROM_ADDRESS: ${NEXT_PUBLIC_BRAND_SUPPORT:?required}
+      EMAIL_FROM_NAME: ${NEXT_PUBLIC_BRAND_NAME:?required}
+      NEXT_PUBLIC_VERSION: ${STAGE_COMMIT:?required}
+      NEXT_PUBLIC_BRAND_NAME: ${NEXT_PUBLIC_BRAND_NAME:?required}
+      NEXT_PUBLIC_BRAND_COMPANY: ${NEXT_PUBLIC_BRAND_COMPANY:?required}
+      NEXT_PUBLIC_BRAND_SUPPORT: ${NEXT_PUBLIC_BRAND_SUPPORT:?required}
+      NEXT_PUBLIC_BRAND_ORIGIN: https://${STAGE_HOST:?required}
+      NEXT_PUBLIC_BRAND_API: https://${STAGE_HOST:?required}
+      NEXT_PUBLIC_BRAND_DOCS: ${NEXT_PUBLIC_BRAND_DOCS:?required}
+      NEXT_PUBLIC_BRAND_TERMS: ${NEXT_PUBLIC_BRAND_TERMS:?required}
+      NEXT_PUBLIC_BRAND_PRIVACY: ${NEXT_PUBLIC_BRAND_PRIVACY:?required}
+      NEXT_PUBLIC_BRAND_SOURCE: https://${STAGE_HOST:?required}/source/${STAGE_COMMIT:?required}.tar.gz
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    networks: [edge]
+    depends_on:
+      app: {condition: service_healthy}
+    ports: ["443:443"]
+    environment:
+      STAGE_HOST: ${STAGE_HOST:?required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${STAGE_SOURCE_DIR:?required}/${STAGE_COMMIT:?required}.tar.gz
+        target: /srv/source/${STAGE_COMMIT:?required}.tar.gz
+        read_only: true
+        bind: {create_host_path: false}
+      - tls:/data
+networks:
+  edge: {}
+volumes:
+  uploads:
+  archives:
+  tls:
