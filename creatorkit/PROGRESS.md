@@ -9,7 +9,7 @@
 - [x] 07 Credit wallet and metering — DONE (focused local acceptance checks)
 - [x] 08 Hybrid AI gateway — DONE (focused local checks)
 - [x] 09 Razorpay and INR — DONE (focused local checks)
-- [ ] 10 Social channels and media — TODO
+- [x] 10 Social channels and media — DONE (focused local checks)
 - [ ] 11 Admin and operations — TODO
 - [ ] 12 Release rehearsal — TODO
 
@@ -80,6 +80,13 @@
 - Focused Vitest runs (bash /tmp/p9/all and bash /tmp/p6/run apps/frontend/src/components/billing/inr-billing.spec.tsx) passed 292 backend/provider tests in 21 suites and 3 jsdom tests. See payments/razorpay.int-spec.ts for ₹149, plan drift, forged and mismatched events, failures, replay, late renewals, cancellation and partial refunds. Stripe and PayPal fixtures now expect the existing expiry field.
 - Isolated test dependencies, mocked vendor transport, unrelated DI stubs and a payment-only registry were used. Focused tsc (bash /tmp/p9/type), disposable PostgreSQL migration and Prisma migrate diff, frozen offline lockfile check, studio registry check and node --test creatorkit/*.test.mjs (25 passed) succeeded.
 - See docs/operations-guide/subscriptions.md for reviewed Razorpay references and pending test-mode rehearsal, catalog and live approval. No full build, real browser checkout, vendor transactions, production migration or deployment. Next is Phase 10 social channels and media.
+
+## Phase 10 — Social channels and media
+
+- Based on b225937. Updated integrations/integration.manager.ts, helpers/src/auth/tenant.ts, inngest/activities/analytics.activity.ts, inngest.types.ts and backend analytics-collection.ts. Named SaaS apps require an enabled matching workspace configuration. The channel snapshot queue carries IDs only and reloads credentials. Added scoped private-download.ts, FileService and FilesController support for five-minute platform S3 links. Preserved existing adapters and manual exports.
+- Updated creatorkit/inventory.md and docs/operations-guide/creator-channels.md with the provider matrix, exact redirects, review and staging steps. No secrets configured or external posts made.
+- bash /tmp/p10/run ran isolated Vitest with temporary dependency aliases, unrelated service stubs and mocked provider traffic. 374 tests passed in 18 suites covering two workspaces, OAuth, token refresh, disconnect, watchlists, analytics fan-out and partial metrics, revoked queued channels, duplicate publish claims, R2 upload, local SDK signature and TTL checks, render limits and failed claim cleanup. node --test creatorkit/*.test.mjs passed 25 tests. Focused tsc -p /tmp/p10 passed for private-download.ts and tenant.ts. git diff --check passed.
+- Full build, browser and actual encoder runs, provider review, staging accounts and private bucket expiry/range checks remain pending. Signed downloads do not restrict an already public object. Review historical Inngest credential retention. Next is Phase 11 admin and operations.
 
 ## External approvals pending
 

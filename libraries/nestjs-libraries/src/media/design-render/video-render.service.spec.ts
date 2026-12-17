@@ -466,6 +466,11 @@ describe('VideoRenderService', () => {
 
     await service.processVideoRender('job-1');
 
+    expect(ioRedis.del).toHaveBeenCalledWith(
+      'video-render:payload:job-1',
+      'video-render:claim:job-1',
+      'video-render:progress:job-1',
+    );
     expect(encoder.encode).not.toHaveBeenCalled();
     expect(aiSettings.updateMediaJob).toHaveBeenCalledWith(
       orgId,

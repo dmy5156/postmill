@@ -24,7 +24,7 @@ const makeActivity = () => ({
   getAllOrganizationIds: vi.fn().mockResolvedValue(['org-1', 'org-2']),
   getChannelSnapshotIntegrationIds: vi.fn().mockResolvedValue([]),
   collectChannelSnapshots: vi.fn().mockResolvedValue(undefined),
-  collectChannelSnapshotForIntegration: vi.fn().mockResolvedValue(undefined),
+  collectQueuedChannel: vi.fn().mockResolvedValue(undefined),
   collectPostSnapshots: vi.fn().mockResolvedValue(undefined),
   collectPostSnapshotsPage: vi.fn().mockResolvedValue({ processed: 0 }),
   pruneAndRollupSnapshots: vi.fn().mockResolvedValue(undefined),
@@ -169,10 +169,7 @@ describe('createAnalyticsSyncOrg (per-org event handler)', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'analytics/sync-integration',
-          data: expect.objectContaining({
-            organizationId: 'org-9',
-            id: 'int-1',
-          }),
+          data: { organizationId: 'org-9', id: 'int-1' },
           id: expect.stringContaining('analytics:channel:org-9:int-1:'),
         }),
       ])
@@ -263,9 +260,9 @@ describe('createAnalyticsSyncIntegration (per-integration event handler)', () =>
       'collect-channel-int-1',
       expect.any(Function)
     );
-    expect(analyticsActivity.collectChannelSnapshotForIntegration).toHaveBeenCalledWith(
+    expect(analyticsActivity.collectQueuedChannel).toHaveBeenCalledWith(
       'org-9',
-      expect.objectContaining({ id: 'int-1', providerIdentifier: 'facebook', internalId: 'fb-1', token: 'tok' }),
+      'int-1',
       7
     );
   });

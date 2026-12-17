@@ -1,5 +1,5 @@
 import { eventType, staticSchema } from 'inngest';
-import type { ChannelSnapshotIntegrationRef } from './activities/analytics.activity';
+import type { SnapshotTarget } from './activities/analytics.activity';
 
 export type InngestEvents = {
   'post/publish': {
@@ -78,7 +78,7 @@ export type InngestEvents = {
     };
   };
   'analytics/sync-integration': {
-    data: ChannelSnapshotIntegrationRef;
+    data: SnapshotTarget;
   };
   'digest/send-one': {
     data: {

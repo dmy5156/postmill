@@ -1,4 +1,5 @@
 import {
+  Header,
   Body,
   Controller,
   Delete,
@@ -77,6 +78,14 @@ export class FilesController {
   }
 
   // ── File CRUD ────────────────────────────────────────────
+
+  @Post('/:id/download-link')
+  @Header('Cache-Control', 'private, no-store')
+  @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])
+  @RequirePermission('media', 'read')
+  downloadLink(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._fileService.downloadLink(org.id, id);
+  }
 
   @Get('/by-ids')
   @CheckPolicies([AuthorizationActions.Read, Sections.MEDIA])

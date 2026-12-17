@@ -61,7 +61,7 @@ All ids below are copied verbatim from `inngest.createFunction({ id: ... })` cal
 | id | Event | Config | Purpose |
 |---|---|---|---|
 | `analytics-sync-org` | `analytics/sync-org` | concurrency 5 | Per-org analytics: fans out `analytics/sync-integration` per channel (id `analytics:channel:{orgId}:{integrationId}:{today}`), then post snapshots (cursor-paginated durable steps), prune/rollup, shortlink snapshots, side-effects. |
-| `analytics-sync-integration` | `analytics/sync-integration` | concurrency 10 | Per-integration channel snapshot, 7 days back (`INTEGRATION_DAYS_BACK`). |
+| `analytics-sync-integration` | `analytics/sync-integration` | concurrency 10 | ID-only payload (organizationId and id). Reload scoped credentials and check revocation in the activity. Per-integration channel snapshot, 7 days back (`INTEGRATION_DAYS_BACK`). |
 | `analytics-backfill` | `analytics/backfill` | — | Backfill one integration's history. |
 | `comments-sync-org` | `comments/sync-org` | concurrency 5 | Per-org comment sync; each webhook/notify step is its own `step.run` (no double-send on retry). |
 | `media-jobs-poll-job` | `media/poll-job` | concurrency 15 | Poll one provider media job. |

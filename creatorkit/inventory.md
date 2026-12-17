@@ -2,6 +2,19 @@
 
 Run `node creatorkit/inventory.mjs` from the repository root. Redirect stdout to a temporary file for comparisons. The index covers tracked working-tree JS and TS files. Line numbers include imports, definitions and comments. The billing sections also include tests. Other sections show candidate paths and local guard signals, including unrelated endpoints for coverage. Signals in the same file may belong to different handlers. Dynamic dispatch and inherited checks need manual tracing.
 
+## Social channel inventory
+
+The kernel matrix in `libraries/providers/kernel/src/domains/social-capabilities.ts` declares video, comments, analytics and refresh for all four channels. Availability depends on account type, scopes and provider review.
+
+| Adapter | Media limit | Carousel | First comment | Watchlist | Live verification |
+| --- | ---: | --- | --- | --- | --- |
+| youtube | 1 | No | No | Yes | Pending Google account and consent |
+| facebook | 10 | No | Yes | No | Pending Meta Page and review |
+| instagram | 10 | Yes | Yes | Yes | Pending linked professional account and review |
+| instagram-standalone | 10 | Yes | Yes | Yes | Pending Instagram Login approval |
+
+[OAuth, private downloads and staging checks](../docs/operations-guide/creator-channels.md). The platform S3 path supports R2-compatible endpoints. Private-bucket access and range requests still need staging verification. Manual exports remain available independently of OAuth.
+
 ## Guard map
 
 | Entry or trigger | Current control and remaining exposure |
