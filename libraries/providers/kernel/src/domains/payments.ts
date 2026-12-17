@@ -112,7 +112,20 @@ interface NormalizedEventBase {
   previousCustomerRef?: string;
 }
 
+export type InrItem = { sku: string; paise: number } & (
+  | { tier: PaymentsTier; period: PaymentsPeriod; planId: string; cycles: number }
+  | { credits: number }
+);
+
+export type InrEvent = NormalizedEventBase & { type: 'inr.payment' } & (
+  | { action: 'close'; checkout: string; orgIdHint: string }
+  | { action: 'refund'; payment: string; order: string; refund: string; paise: number }
+  | { action: 'capture'; checkout: string; orgIdHint: string; order: string; payment: string;
+      paise: number; planId?: string; through?: number }
+);
+
 export type NormalizedPaymentEvent =
+  | InrEvent
   | (NormalizedEventBase & {
       type: 'subscription.activated' | 'subscription.updated';
       state: NormalizedSubscriptionState;
@@ -270,6 +283,10 @@ export interface PaymentsWebhookInput {
 }
 
 export interface PaymentsCapability {
+  inrCatalog?(): InrItem[];
+  validateInr?(item: InrItem): Promise<void>;
+  hostedInr?(orgId: string, checkout: string, item: InrItem): Promise<{ vendorId: string; url: string }>;
+  refundInr?(payment: string, paise: number): Promise<void>;
   name: string;
   capabilities: PaymentsCapabilityFlags;
   /** Every env key the adapter reads; the first one is the "enabled" switch. */

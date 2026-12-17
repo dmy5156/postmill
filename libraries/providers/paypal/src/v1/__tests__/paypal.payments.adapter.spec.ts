@@ -202,7 +202,7 @@ describe('plan change + cancel', () => {
         type: 'subscription.activated',
         customerRef: 'I-ABC',
         orgIdHint: 'org-1',
-        state: { tier: 'PRO', period: 'MONTHLY', status: 'active', identifier: 'uid-1', providerSubscriptionRef: 'I-ABC', isTrialing: false, cancelAt: null, pendingTier: null },
+        state: { tier: 'PRO', period: 'MONTHLY', status: 'active', identifier: 'uid-1', providerSubscriptionRef: 'I-ABC', isTrialing: false, cancelAt: null, expiresAt: new Date('2030-01-01T00:00:00.000Z'), pendingTier: null },
       },
     ]);
     expect(await adapter.checkoutStatus({ customerRef: null, identifier: 'x' })).toBe('unknown');

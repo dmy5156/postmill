@@ -16,7 +16,7 @@ export class PaymentsWebhooksController {
   constructor(private readonly _payments: PaymentsService) {}
 
   @Post('/:provider')
-  @ApiOperation({ summary: 'Vendor webhook receiver (stripe, paypal, apple, google)' })
+  @ApiOperation({ summary: 'Vendor webhook receiver (stripe, paypal, razorpay, apple, google)' })
   async receive(
     @Param('provider') provider: string,
     @Req() req: RawBodyRequest<Request>,

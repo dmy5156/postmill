@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added optional CreatorKit Razorpay INR subscriptions, verified payment receipts, paid AI credit packs, cancellation and refund reconciliation.
+
 ## [1.6.0] - 2026-12-02
 
 ### Added

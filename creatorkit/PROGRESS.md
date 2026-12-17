@@ -8,7 +8,7 @@
 - [ ] 06 Optional onboarding and free creator experience — BLOCKED on browser acceptance
 - [x] 07 Credit wallet and metering — DONE (focused local acceptance checks)
 - [x] 08 Hybrid AI gateway — DONE (focused local checks)
-- [ ] 09 Razorpay and INR — TODO
+- [x] 09 Razorpay and INR — DONE (focused local checks)
 - [ ] 10 Social channels and media — TODO
 - [ ] 11 Admin and operations — TODO
 - [ ] 12 Release rehearsal — TODO
@@ -73,6 +73,13 @@
 - Added isolated provider transports, balance and maximum hold previews, key removal and owner consent tied to the current key revision. Only direct OpenAI invalid_api_key 401 responses for gpt-4.1-mini chat may activate paid fallback. Added an eight-attempt managed limit per scoped request/job and CREATORKIT_MANAGED_AI_DISABLED. Existing arbitrary provider fallback is disabled in SaaS.
 - Prisma 6.5 generate, migrate diff, db execute and drift check on disposable PostgreSQL passed. node tools/db/schema-destructive-guard.mjs passed. Focused vitest run passed 245 in 15 backend suites and 9 in two frontend suites. Includes encrypted keys, actual OpenAI adapter and SDK with mocked fetch, expired access, consent, redaction, stale settings and handles, no customer-key debit, timeouts, insufficient funds, emergency cutoff and UI permissions. node --test creatorkit/*.test.mjs passed 25. Strict tsc -p /tmp/p5 passed for wallet, managed transport, paid access and settings repository. git diff --check passed.
 - Used isolated dependencies and stubs for unrelated services. Full build, browser acceptance and live provider checks remain outstanding. Review the provider's invalid-key billing treatment before enabling consent. No production migration, deployment or external charges. Next is Phase 09 Razorpay and INR.
+
+## Phase 09 — Razorpay and INR
+
+- Based on 53f1b62. Added libraries/providers/razorpay, optional payments kernel methods, payments.env.ts, backend registry and billing routes, PaymentsService.applyEvent reconciliation, Prisma migration 20261217130000_razorpay_inr, subscriptions/inr.repository.ts and frontend billing/inr-billing.tsx. Existing USD pricing remains unchanged.
+- Focused Vitest runs (bash /tmp/p9/all and bash /tmp/p6/run apps/frontend/src/components/billing/inr-billing.spec.tsx) passed 292 backend/provider tests in 21 suites and 3 jsdom tests. See payments/razorpay.int-spec.ts for ₹149, plan drift, forged and mismatched events, failures, replay, late renewals, cancellation and partial refunds. Stripe and PayPal fixtures now expect the existing expiry field.
+- Isolated test dependencies, mocked vendor transport, unrelated DI stubs and a payment-only registry were used. Focused tsc (bash /tmp/p9/type), disposable PostgreSQL migration and Prisma migrate diff, frozen offline lockfile check, studio registry check and node --test creatorkit/*.test.mjs (25 passed) succeeded.
+- See docs/operations-guide/subscriptions.md for reviewed Razorpay references and pending test-mode rehearsal, catalog and live approval. No full build, real browser checkout, vendor transactions, production migration or deployment. Next is Phase 10 social channels and media.
 
 ## External approvals pending
 

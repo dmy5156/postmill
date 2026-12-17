@@ -1,5 +1,6 @@
 'use client';
 
+import { InrBilling } from './inr-billing';
 import { Slider } from '@postmill-ai/react/form/slider';
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@postmill-ai/react/form/button';
@@ -603,6 +604,7 @@ export const MainBillingComponent: FC<{
     [dub, fetch, monthlyOrYearly, mutate, subscription, t, toast, track, user, utm]
   );
 
+  if (billingConfig?.org?.provider === 'razorpay') return <InrBilling />;
   if (user?.isLifetime) {
     router.replace('/');
     return null;

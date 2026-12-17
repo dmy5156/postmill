@@ -21,6 +21,10 @@ export interface BillingProviderCapabilities {
 }
 
 export interface BillingConfig {
+  inr?: {
+    paid: boolean; tier?: string; end?: string; renewing: boolean;
+    catalog: {sku: string; paise: number; credits?: number; tier?: string; period?: string; cycles?: number}[];
+  };
   enabled: boolean;
   defaultProvider: string | null;
   providers: Array<{

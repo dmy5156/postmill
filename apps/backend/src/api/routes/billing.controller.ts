@@ -40,6 +40,12 @@ export class BillingController {
     return this._payments.getConfig(org);
   }
 
+  @Post('/inr')
+  @RequirePermission('billing', 'manage')
+  checkoutInr(@GetOrgFromRequest() org: Organization, @Body('sku') sku: string) {
+    return this._payments.startInr(org.id, sku);
+  }
+
   @Get('/check/:id')
   async checkId(
     @GetOrgFromRequest() org: Organization,
@@ -85,6 +91,7 @@ export class BillingController {
   }
 
   @Post('/embedded')
+  @RequirePermission('billing', 'manage')
   embedded(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
@@ -103,6 +110,7 @@ export class BillingController {
   }
 
   @Post('/subscribe')
+  @RequirePermission('billing', 'manage')
   subscribe(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
