@@ -1161,6 +1161,7 @@ model AISpendLog {
 
 // Per-org provider config (BYOK scaffold — v3.4.0 stub, v3.5 active, v3.6 full)
 model AIOrgProviderConfig {
+  allowManagedFallback   Boolean  @default(false)
   id                     String   @id @default(cuid())
   organizationId         String
   identifier             String

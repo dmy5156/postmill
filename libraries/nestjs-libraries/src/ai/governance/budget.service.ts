@@ -1,5 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
-import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
+import { AiWallet } from '../ai-wallet';
+import { PrismaService, PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 import { AiSettingsService } from '@postmill-ai/nestjs-libraries/database/prisma/ai-settings/ai-settings.service';
 import { AiSettingsManager } from '@postmill-ai/nestjs-libraries/ai/ai-settings.manager';
 import { NotificationService } from '@postmill-ai/nestjs-libraries/database/prisma/notifications/notification.service';
@@ -349,6 +350,12 @@ export class BudgetService {
     }
 
     return { monthly, daily };
+  }
+
+  @Inject(PrismaService) private readonly walletDb!: PrismaService;
+
+  managedPreview(orgId: string) {
+    return new AiWallet(this.walletDb).preview(orgId);
   }
 
   async checkBudget(

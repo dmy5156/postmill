@@ -32,8 +32,13 @@ plus a paid case that exercises actual membership and feature requirements.
 - Never infer tenant credentials from OPENAI_API_KEY or other SDK environment defaults.
 - Only ManagedAiService may use CREATORKIT_ADMIN_OPENAI_KEY. Require SaaS mode,
   verified paid access, a positive CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS cap,
-  and no saved tenant AI credentials. Disabled or failed customer credentials
-  still block admin billing. Check again and reserve each attempt before dispatch.
+  and enough wallet credits. Default to managed only without saved credentials.
+  The sole exception is an active native OpenAI v1 key with current system-owner
+  consent and a direct invalid_api_key HTTP 401 on gpt-4.1-mini chat. Never infer
+  that rejection from tenant input, a custom host, timeout or SDK error string.
+  Recheck consent, configuration revision and caps before reserving a new attempt.
+  CREATORKIT_MANAGED_AI_DISABLED=true blocks both managed paths. Limit each
+  request or scoped worker job to eight managed attempts across adapter instances.
 - Keep the dedicated secret out of model settings, logs and responses. Send it
   only to pinned OpenAI endpoints with redirects disabled. Without managed
   eligibility or a configured provider, AI stays off.

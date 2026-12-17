@@ -71,7 +71,11 @@ export interface AiHealth {
 }
 
 export interface AiCapability {
-  withManagedTransport?(transport: typeof globalThis.fetch): AiCapability;
+  /** Bind an isolated SDK instance. Never mutate the cached provider. */
+  bindTransport?(binding: {
+    mode: 'managed' | 'customer';
+    fetch: typeof globalThis.fetch;
+  }): AiCapability;
   readonly identifier: string;
   readonly name: string;
   readonly type: AiProviderType;

@@ -249,3 +249,19 @@ Never expire a hold on elapsed time alone. Replaying identical evidence is safe.
 A late refund restores purchased credits and returns included credits only to
 the original cycle. Unmatched, conflicting or over-quote usage requires review.
 No automatic provider invoice polling is configured.
+
+## Hybrid gateway
+
+Apply the managed fallback consent migration and regenerate Prisma before deploying.
+The new flag defaults to false. Configure CREATORKIT_MANAGED_AI_DISABLED=true
+on all APIs and workers and restart them to stop new platform-paid calls. This
+does not cancel in-flight calls or prevent settlement. Customer keys still work.
+
+Settings → AI → LLM Providers shows the UTC balance and maximum per-call holds.
+Availability is a snapshot. PostgreSQL enforces the actual reservation at dispatch.
+Only the system owner can approve fallback on an active native OpenAI v1 key.
+Replacing credentials, disabling the provider or changing primary clears consent.
+A confirmed invalid_api_key 401 from the native chat endpoint on gpt-4.1-mini
+can then initiate a separate metered request. Other providers, custom endpoints,
+other models, timeouts and ambiguous outcomes never trigger that switch.
+Removing the last customer key restores managed routing when eligible.

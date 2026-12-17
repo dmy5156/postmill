@@ -106,7 +106,7 @@ describe('OrgAiSettingsRepository', () => {
     await repository.setActive('org1', 'openai', 'v2');
     expect(providerConfig.updateMany).toHaveBeenCalledWith({
       where: { organizationId: 'org1', isActive: true },
-      data: { isActive: false },
+      data: { isActive: false, allowManagedFallback: false },
     });
     expect(providerConfig.update).toHaveBeenCalledWith({
       where: { organizationId_identifier_version: { organizationId: 'org1', identifier: 'openai', version: 'v2' } },

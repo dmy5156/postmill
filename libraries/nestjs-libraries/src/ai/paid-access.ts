@@ -9,6 +9,7 @@ type Job = 'index' | 'autopost' | 'digest' | 'classification';
 type Feature = 'ai' | 'mcp' | Job;
 type Actor = { userId: string; permission: string };
 type Scope = {
+  managedCalls: number;
   orgId: string;
   feature: Feature;
   actor?: Actor;
@@ -69,6 +70,13 @@ export async function assertToolAccess(name: string) {
     if (scope.actor && required !== scope.actor.permission)
       await scope.verify(required);
   }
+}
+
+// A single request or queued job can resolve multiple adapters and tools.
+export function countManagedCall(orgId: string) {
+  const scope = scopes.getStore();
+  if (!scope || scope.orgId !== orgId) throw new AiAccessDenied();
+  if (++scope.managedCalls > 8) throw new HttpException('Managed AI step limit reached', 429);
 }
 
 export function queuedActor() {
@@ -144,6 +152,6 @@ export class PaidAiAccess {
       if (feature === 'mcp' && !pricing[sub.subscriptionTier]?.mcp)
         throw new AiAccessDenied();
     };
-    return scopes.run({ orgId, actor, feature, verify }, run);
+    return scopes.run({ managedCalls: 0, orgId, actor, feature, verify }, run);
   }
 }
