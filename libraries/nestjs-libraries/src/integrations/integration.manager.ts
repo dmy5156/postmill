@@ -1,3 +1,4 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import 'reflect-metadata';
 
 import {
@@ -364,11 +365,19 @@ export class IntegrationManager {
     // default when there is no org context or no bound config). This version is
     // returned with the credentials so callers can resolve the exact provider
     // adapter that matches the pinned config.
-    const configVersion =
-      orgId && configId
-        ? (await this._orgProviderConfigManager.getConfigById(orgId, configId))
-            ?.version ?? 'v1'
-        : 'v1';
+    const pinned = orgId && configId
+      ? await this._orgProviderConfigManager.getConfigById(orgId, configId)
+      : undefined;
+    const configVersion = pinned?.version ?? 'v1';
+
+    // A revoked or foreign named app must never silently switch to operator keys.
+    if (configId && saasMode() &&
+        ['youtube', 'facebook', 'instagram', 'instagram-standalone'].includes(integration)) {
+      if (!orgId || !pinned?.enabled || pinned.identifier !== integration) return undefined;
+      const info = await this._orgProviderConfigManager.getClientInfoById(orgId, configId);
+      if (!info?.client_id?.trim() || !info.client_secret?.trim()) return undefined;
+      return { ...info, version: configVersion };
+    }
 
     if (orgId) {
       // ensureFresh runs even without a configId: it warms the per-org

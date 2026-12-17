@@ -53,7 +53,7 @@ describe('tenant boundaries', () => {
   it('requires a fresh live channel even with a cached token', async () => {
     const channel = {id:'c', organizationId:'a', disabled:false, deletedAt:null};
     const queued = {...channel, token:'stale'};
-    for (const row of [null, {...channel, disabled:true}, {...channel, deletedAt:new Date()},
+    for (const row of [null, {...channel, refreshNeeded:true}, {...channel, disabled:true}, {...channel, deletedAt:new Date()},
       {...channel, organizationId:'b'}, {...channel, id:'d'}]) {
       const load = vi.fn().mockResolvedValue(row);
       await expect(currentChannel(queued, load)).rejects.toThrow('Channel unavailable');

@@ -252,3 +252,5 @@ Per `agents/providers/overview.md`, the full add-a-provider sequence is: create 
 9. [ ] Frontend: create `apps/frontend/src/components/composer/providers/<id>/<id>.provider.tsx` with `withProvider`, register in `show.all.providers.tsx` `Providers` array, and add `apps/frontend/public/icons/platforms/<identifier>.png`.
 10. [ ] Add adapter unit tests; run `vitest run --root libraries/providers/<id>` and `vitest run --root libraries/providers/kernel` (conformance + oauth-state guards).
 11. [ ] Update the maintained docs site per repo policy (channels count, new env vars if any).
+
+In CreatorKit SaaS mode, YouTube, Facebook and both Instagram login paths require an enabled, same-provider named configuration in the requesting organization when a config ID is supplied. Only unbound connections use the operator app. See docs/operations-guide/creator-channels.md for redirect and review requirements.

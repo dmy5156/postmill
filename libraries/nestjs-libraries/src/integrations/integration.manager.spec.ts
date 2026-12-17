@@ -1146,6 +1146,26 @@ describe('IntegrationManager', () => {
       expect(mockOrgPcm.ensureFresh).toHaveBeenCalledWith('org-1');
     });
 
+    it.each(['youtube', 'facebook', 'instagram', 'instagram-standalone'])(
+      'isolates named %s apps from other workspaces and the operator', async (identifier) => {
+        vi.stubEnv('CREATORKIT_SAAS', 'true');
+        stubEnvApp(identifier);
+        const app = { enabled: true, identifier, version: 'v1' };
+        mockOrgPcm.getConfigById.mockImplementation(async org => org === 'a' ? app : undefined);
+        mockOrgPcm.getClientInfoById.mockResolvedValue({ client_id: 'local', client_secret: 'private' });
+        expect(await manager.getClientInformation(identifier, 'a', 'cfg')).toMatchObject({ client_id: 'local' });
+        expect(await manager.getClientInformation(identifier, 'b', 'cfg')).toBeUndefined();
+        expect(await manager.getClientInformation(identifier, 'b')).toMatchObject({ client_id: identifier + '-id' });
+        for (const invalid of [{...app, enabled: false}, {...app, identifier: 'other'}]) {
+          mockOrgPcm.getConfigById.mockResolvedValue(invalid);
+          await expect(manager.requireClientInformation(identifier, 'a', 'cfg')).rejects.toThrow();
+        }
+        mockOrgPcm.getConfigById.mockResolvedValue(app);
+        mockOrgPcm.getClientInfoById.mockResolvedValue(undefined);
+        expect(await manager.getClientInformation(identifier, 'a', 'cfg')).toBeUndefined();
+      }
+    );
+
     it('falls back to the env app when the named config resolves no credentials', async () => {
       stubEnvApp('x');
       mockOrgPcm.getClientInfoById.mockResolvedValue(undefined);

@@ -186,3 +186,5 @@ Icon (optional): `apps/frontend/src/components/shared/provider-icon.tsx`. Withou
 7. [ ] Add `src/v1/__tests__/conformance.spec.ts` with `runDomainConformance('storage', …)` and all eleven required methods.
 8. [ ] Run `pnpm --filter @postmill-ai/provider-<id> test` and `vitest run --root libraries/providers`; fix any conformance or metadata failures.
 9. [ ] Smoke-test in the UI: Settings → Storage → Add Provider, pick the new type, save, and run Test Connection on the created config.
+
+The authenticated `POST /files/:id/download-link` route signs platform S3 GETs only. Keep the tenant and canonical path checks in `database/prisma/file/private-download.ts` aligned with PlatformS3StorageBase.newKey. Never accept a caller-supplied storage URL or persist a signed response.

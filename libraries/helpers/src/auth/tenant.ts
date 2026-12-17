@@ -33,14 +33,14 @@ export function assertPublishScope(channel: Channel, posts: { organizationId: st
   }
 }
 
-export async function currentChannel<T extends Channel & { disabled: boolean; deletedAt: Date | null }>(
+export async function currentChannel<T extends Channel & { disabled: boolean; refreshNeeded?: boolean; deletedAt: Date | null }>(
   queued: Channel,
   load: (org: string, id: string) => Promise<T | null>,
 ): Promise<T> {
   if (!queued.id || !queued.organizationId) throw new Error('Missing channel identity');
   const channel = await load(queued.organizationId, queued.id);
   if (!channel || channel.organizationId !== queued.organizationId || channel.id !== queued.id ||
-      channel.disabled || channel.deletedAt) {
+      channel.disabled || channel.refreshNeeded || channel.deletedAt) {
     throw new Error('Channel unavailable');
   }
   return channel;

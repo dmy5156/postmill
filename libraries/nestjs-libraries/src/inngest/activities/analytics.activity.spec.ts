@@ -156,6 +156,7 @@ describe('AnalyticsActivity', () => {
 
     integrationService = {
       getIntegrationsList: vi.fn(),
+      getIntegrationById: vi.fn(),
     } as any;
 
     refreshIntegrationService = {
@@ -244,6 +245,7 @@ describe('AnalyticsActivity', () => {
 
     const buildIntegration = (overrides: Record<string, any> = {}): Record<string, any> => ({
       id: 'int-1',
+      organizationId: orgId,
       type: 'social' as const,
       disabled: false,
       deletedAt: null as Date | null,
@@ -252,6 +254,27 @@ describe('AnalyticsActivity', () => {
       token: 'access-token-1',
       tokenExpiration: null as Date | null,
       ...overrides,
+    });
+
+    it('checkpoints only owned IDs and skips channels revoked while queued', async () => {
+      const row = buildIntegration({ organizationId: orgId, refreshToken: 'secret' });
+      (integrationService.getIntegrationsList as any).mockResolvedValue([
+        row, { ...row, organizationId: 'org-2' }, { ...row, refreshNeeded: true },
+      ]);
+      expect(await activity.getChannelSnapshotIntegrationIds(orgId)).toEqual([
+        { organizationId: orgId, id: 'int-1' },
+      ]);
+      const collect = vi.spyOn(activity, 'collectChannelSnapshotForIntegration').mockResolvedValue();
+      for (const changed of [null, { ...row, disabled: true }, { ...row, deletedAt: new Date() },
+        { ...row, refreshNeeded: true }, { ...row, organizationId: 'org-2' }]) {
+        (integrationService.getIntegrationById as any).mockResolvedValue(changed);
+        await activity.collectQueuedChannel(orgId, 'int-1', 7);
+      }
+      expect(collect).not.toHaveBeenCalled();
+      const fresh = { ...row, token: 'rotated' };
+      (integrationService.getIntegrationById as any).mockResolvedValue(fresh);
+      await activity.collectQueuedChannel(orgId, 'int-1', 7);
+      expect(collect).toHaveBeenCalledWith(orgId, fresh, 7);
     });
 
     const buildAnalyticsEntry = (label: string, data: { date: string; total: number }[]) => ({
@@ -545,7 +568,7 @@ describe('AnalyticsActivity', () => {
       expect(analyticsRepository.upsertChannelSnapshots).not.toHaveBeenCalled();
     });
 
-    it('skips NaN values in data points', async () => {
+    it('keeps valid partial metrics and skips invalid totals and dates', async () => {
       const integrations = [buildIntegration()];
       const provider = stubProvider();
       const validDate = dayjs().subtract(1, 'day').startOf('day').toDate();
@@ -555,6 +578,8 @@ describe('AnalyticsActivity', () => {
         buildAnalyticsEntry('Page Impressions', [
           { date: dayjs(validDate).toISOString(), total: 500 },
           { date: dayjs(nanDate).toISOString(), total: NaN },
+          { date: 'invalid', total: 42 },
+          { date: dayjs(nanDate).toISOString(), total: Infinity },
         ]),
       ]);
 
@@ -718,6 +743,16 @@ describe('AnalyticsActivity', () => {
       ...overrides,
     });
 
+    it('skips revoked and cross-workspace channels during post collection', async () => {
+      const post = buildPost();
+      (analyticsRepository.findPostsForSnapshots as any).mockResolvedValue(
+        [{ disabled: true }, { deletedAt: new Date() }, { refreshNeeded: true }, { organizationId: 'org-2' }]
+          .map(change => ({ ...post, integration: { ...post.integration, ...change } }))
+      );
+      await activity.collectPostSnapshots(orgId, daysBack);
+      expect(integrationManager.getSocialIntegrationUnchecked).not.toHaveBeenCalled();
+    });
+
     it('calls ensureFresh on OrgProviderConfigManager', async () => {
       (analyticsRepository.findPostsForSnapshots as any).mockResolvedValue([]);
 
@@ -810,12 +845,12 @@ describe('AnalyticsActivity', () => {
         buildPost({
           id: 'p1',
           releaseId: 'rel-1',
-          integration: { providerIdentifier: 'instagram', tokenExpiration: null },
+          integration: { organizationId: orgId, providerIdentifier: 'instagram', tokenExpiration: null },
         }),
         buildPost({
           id: 'p2',
           releaseId: 'rel-2',
-          integration: { providerIdentifier: 'tiktok', tokenExpiration: null },
+          integration: { organizationId: orgId, providerIdentifier: 'tiktok', tokenExpiration: null },
         }),
       ];
       const provider = stubProvider();
@@ -835,6 +870,7 @@ describe('AnalyticsActivity', () => {
       const posts = [
         buildPost({
           integration: {
+            organizationId: orgId,
             providerIdentifier: 'instagram',
             providerVersion: 'v2',
             tokenExpiration: null,

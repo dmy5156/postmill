@@ -27,11 +27,8 @@ import { stripHtmlTags } from '@postmill-ai/helpers/utils/strip.tags';
 
 dayjs.extend(isoWeek);
 
-// I-02: the fields required by the per-integration fan-out event and by
-// collectChannelSnapshotForIntegration. Matches the 'analytics/sync-integration'
-// Inngest event payload so the handler can pass event.data through directly.
-// A `type` (not an `interface`) because Inngest v4's `staticSchema<T>` requires
-// `T extends Record<string, unknown>`, which interfaces don't satisfy.
+// Credentials stay inside activities. Durable checkpoints contain IDs only.
+export type SnapshotTarget = Pick<ChannelSnapshotIntegrationRef, 'id' | 'organizationId'>;
 export type ChannelSnapshotIntegrationRef = {
   id: string;
   type: string;
@@ -42,12 +39,20 @@ export type ChannelSnapshotIntegrationRef = {
   internalId: string;
   token: string;
   tokenExpiration?: Date | null;
-  refreshToken: string;
+  refreshToken: string | null;
   name: string;
   picture: string | null;
-  rootInternalId: string;
+  rootInternalId: string | null;
   organizationId: string;
   providerConfigId?: string | null;
+}
+
+function snapshotValue(point: { date: unknown; total: unknown } | null) {
+  if (!point || !point.date || !dayjs(String(point.date)).isValid()) return;
+  const total = point.total;
+  if (typeof total !== 'number' && (typeof total !== 'string' || !total.trim())) return;
+  const value = Number(total);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 const CHANNEL_DAYS_BACK = 7;
@@ -98,15 +103,24 @@ export class AnalyticsActivity {
 
   async getChannelSnapshotIntegrationIds(
     orgId: string
-  ): Promise<ChannelSnapshotIntegrationRef[]> {
+  ): Promise<SnapshotTarget[]> {
     await this._orgProviderConfigManager.ensureFresh(orgId);
 
     const integrations = await this._integrationService.getIntegrationsList(
       orgId
     );
-    return integrations.filter(
-      (i) => i.type === 'social' && !i.disabled && !i.deletedAt
-    ) as ChannelSnapshotIntegrationRef[];
+    return integrations
+      .filter(i => i.organizationId === orgId && i.type === 'social' &&
+        !i.disabled && !i.deletedAt && !i.refreshNeeded)
+      .map(({ id }) => ({ id, organizationId: orgId }));
+  }
+
+  async collectQueuedChannel(orgId: string, id: string, daysBack: number) {
+    if (!orgId || !id) return;
+    const row = await this._integrationService.getIntegrationById(orgId, id);
+    if (!row || row.organizationId !== orgId || row.id !== id || row.refreshNeeded ||
+        row.disabled || row.deletedAt || row.type !== 'social') return;
+    await this.collectChannelSnapshotForIntegration(orgId, row, daysBack);
   }
 
   async collectChannelSnapshots(
@@ -119,7 +133,7 @@ export class AnalyticsActivity {
       orgId
     );
     const socialIntegrations = integrations.filter(
-      (i) => i.type === 'social' && !i.disabled && !i.deletedAt
+      (i) => i.organizationId === orgId && i.type === 'social' && !i.disabled && !i.deletedAt && !i.refreshNeeded
     );
 
     for (const integration of socialIntegrations) {
@@ -139,6 +153,7 @@ export class AnalyticsActivity {
     await this._orgProviderConfigManager.ensureFresh(orgId);
 
     if (
+      integration.organizationId !== orgId ||
       integration.type !== 'social' ||
       integration.disabled ||
       integration.deletedAt
@@ -193,15 +208,17 @@ export class AnalyticsActivity {
       );
 
       for (const entry of data) {
+        if (!entry?.label) continue;
         const canonical = normalizeMetric(
           integration.providerIdentifier,
           entry.label
         );
         if (!canonical) continue;
 
+        if (!Array.isArray(entry.data)) continue;
         for (const point of entry.data) {
-          const val = parseFloat(String(point.total));
-          if (isNaN(val)) continue;
+          const val = snapshotValue(point);
+          if (val === undefined) continue;
 
           channelRows.push({
             organizationId: orgId,
@@ -249,6 +266,8 @@ export class AnalyticsActivity {
     ).map(decryptPostIntegrationTokens);
 
     for (const post of posts) {
+      if (post.integration?.organizationId !== orgId || post.integration.disabled ||
+          post.integration.refreshNeeded || post.integration.deletedAt) continue;
       if (!post.releaseId || post.releaseId === 'missing') continue;
 
       const postRows: {
@@ -300,15 +319,17 @@ export class AnalyticsActivity {
         );
 
         for (const entry of data) {
+          if (!entry?.label) continue;
           const canonical = normalizeMetric(
             post.integration.providerIdentifier,
             entry.label
           );
           if (!canonical) continue;
 
+          if (!Array.isArray(entry.data)) continue;
           for (const point of entry.data) {
-            const val = parseFloat(String(point.total));
-            if (isNaN(val)) continue;
+            const val = snapshotValue(point);
+            if (val === undefined) continue;
 
             postRows.push({
               organizationId: orgId,
@@ -604,7 +625,9 @@ export class AnalyticsActivity {
         organizationId
       )
     );
-    if (!integration || integration.type !== 'social') return;
+    if (!integration || integration.organizationId !== organizationId ||
+        integration.disabled || integration.refreshNeeded || integration.deletedAt ||
+        integration.type !== 'social') return;
 
     await this._orgProviderConfigManager.ensureFresh(integration.organizationId);
 
@@ -650,15 +673,17 @@ export class AnalyticsActivity {
       const data = await provider.analytics(integration.internalId, token, 90, clientInformation);
 
       for (const entry of data) {
+        if (!entry?.label) continue;
         const canonical = normalizeMetric(
           integration.providerIdentifier,
           entry.label
         );
         if (!canonical) continue;
 
+        if (!Array.isArray(entry.data)) continue;
         for (const point of entry.data) {
-          const val = parseFloat(String(point.total));
-          if (isNaN(val)) continue;
+          const val = snapshotValue(point);
+          if (val === undefined) continue;
 
           backfillRows.push({
             organizationId: integration.organizationId,

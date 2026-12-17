@@ -1,3 +1,4 @@
+import { privateDownload } from './private-download';
 import { BadRequestException, HttpException, Injectable, Logger } from '@nestjs/common';
 import { FileRepository, mediaCategoryFromMime } from '@postmill-ai/nestjs-libraries/database/prisma/file/file.repository';
 import { Organization } from '@prisma/client';
@@ -134,6 +135,10 @@ export class FileService {
     }
 
     return this._fileRepository.hardDelete(org, id);
+  }
+
+  async downloadLink(org: string, id: string) {
+    return privateDownload(org, await this.getFileById(org, id));
   }
 
   getFileById(org: string, id: string) {
