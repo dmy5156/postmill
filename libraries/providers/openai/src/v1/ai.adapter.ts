@@ -95,11 +95,11 @@ export class OpenAIAdapter implements AIProviderAdapter {
 
   // 0.4: SSRF-safe fetch, injected by the provider module's create(ctx). baseURL
   // is a free-text credential; without the safe fetch we must not validate it.
-  private managedTransport?: typeof globalThis.fetch;
+  private boundTransport?: typeof globalThis.fetch;
 
-  withManagedTransport(transport: typeof globalThis.fetch) {
+  bindTransport(binding: { mode: 'managed' | 'customer'; fetch: typeof globalThis.fetch }) {
     const isolated = new OpenAIAdapter();
-    isolated.managedTransport = transport;
+    isolated.boundTransport = binding.fetch;
     return isolated;
   }
 
@@ -111,7 +111,7 @@ export class OpenAIAdapter implements AIProviderAdapter {
   }
 
   private _sdkFetch(baseURL?: string): typeof globalThis.fetch | undefined {
-    if (this.managedTransport) return this.managedTransport;
+    if (this.boundTransport) return this.boundTransport;
     if (!baseURL || baseURL.replace(/\/+$/, '') === OPENAI_BASE_URL) return undefined;
     const safeFetch = this._safeFetch;
     if (!safeFetch) throw new Error('OpenAI custom base URL requires safe fetch');
@@ -204,6 +204,7 @@ export class OpenAIAdapter implements AIProviderAdapter {
   ): BaseChatModel {
     const responses = usesResponses(modelId);
     return new ChatOpenAI({
+      ...(this.boundTransport ? { maxRetries: 0 } : {}),
       useResponsesApi: responses,
       zdrEnabled: responses,
       apiKey: creds.apiKey,

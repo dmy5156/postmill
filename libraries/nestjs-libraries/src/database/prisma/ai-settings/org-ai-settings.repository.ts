@@ -56,7 +56,19 @@ export class OrgAiSettingsRepository {
     return this._aiOrgProviderConfig.model.aIOrgProviderConfig.upsert({
       where: { organizationId_identifier_version: { organizationId: orgId, identifier, version } },
       create: { organizationId: orgId, identifier, version, ...data },
-      update: data,
+      update: { ...data, ...(data.credentials !== undefined || data.enabled === false
+        ? { allowManagedFallback: false } : {}) },
+    });
+  }
+
+  async setManagedFallback(organizationId: string, userId: string, enabled: boolean, id: string, updatedAt: Date) {
+    return this._aiOrgProviderConfig.model.aIOrgProviderConfig.updateMany({
+      where: {
+        id, organizationId, identifier: 'openai', version: 'v1', updatedAt,
+        enabled: true, isActive: true, credentials: { not: null },
+        organization: { users: { some: { userId, disabled: false, roleRef: { key: 'owner', isSystem: true, organizationId: null } } } },
+      },
+      data: { allowManagedFallback: enabled },
     });
   }
 
@@ -69,7 +81,7 @@ export class OrgAiSettingsRepository {
   async setActive(orgId: string, identifier: string, version = 'v1') {
     await this._aiOrgProviderConfig.model.aIOrgProviderConfig.updateMany({
       where: { organizationId: orgId, isActive: true },
-      data: { isActive: false },
+      data: { isActive: false, allowManagedFallback: false },
     });
     return this._aiOrgProviderConfig.model.aIOrgProviderConfig.update({
       where: { organizationId_identifier_version: { organizationId: orgId, identifier, version } },

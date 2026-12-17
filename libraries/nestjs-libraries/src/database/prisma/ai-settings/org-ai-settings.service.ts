@@ -1,4 +1,5 @@
-import { assertAi } from '@postmill-ai/nestjs-libraries/ai/paid-access';
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { assertAi, queuedActor, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import {
   BadRequestException,
   forwardRef,
@@ -288,6 +289,45 @@ export class OrgAiSettingsService {
     bustDefaultsCatalogCache(orgId);
 
     return result;
+  }
+
+  async nativeOpenAI(orgId: string) {
+    const row = await this._repository.getByIdentifier(orgId, 'openai', 'v1');
+    if (!row?.credentials || !row.enabled || !row.isActive) return null;
+    const creds = this._decryptCredentials(row.credentials);
+    if (!creds.apiKey || (creds.baseURL && creds.baseURL.replace(/\/+$/, '') !== 'https://api.openai.com/v1')) return null;
+    return {
+      id: row.id, updatedAt: row.updatedAt, allowed: row.allowManagedFallback,
+      revision: row.id + ':' + row.updatedAt.toISOString(), apiKey: creds.apiKey,
+    };
+  }
+
+  async gateway(orgId: string) {
+    await assertAi(orgId);
+    if (!saasMode()) throw new AiAccessDenied();
+    const native = await this.nativeOpenAI(orgId);
+    const rows = await this._repository.getByOrg(orgId);
+    return {
+      wallet: await this._budget?.managedPreview(orgId),
+      hasKey: rows.some(row => row.credentials !== null),
+      canFallback: !!native,
+      revision: native?.revision,
+      consent: native?.allowed === true,
+    };
+  }
+
+  async setManagedFallback(orgId: string, enabled: boolean, revision: string) {
+    await assertAi(orgId);
+    const actor = queuedActor();
+    if (!saasMode() || !actor || typeof enabled !== 'boolean') throw new AiAccessDenied();
+    const binding = await this.nativeOpenAI(orgId);
+    if (!binding) throw new BadRequestException('Active native OpenAI key required');
+    if (revision !== binding.revision) throw new BadRequestException('Refresh the provider settings');
+    const result = await this._repository.setManagedFallback(
+      orgId, actor.userId, enabled, binding.id, binding.updatedAt,
+    );
+    if (result.count !== 1) throw new AiAccessDenied();
+    return { consent: enabled };
   }
 
   async delete(orgId: string, identifier: string) {

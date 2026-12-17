@@ -7,7 +7,7 @@
 - [x] 05 Paid AI enforcement — DONE (focused local acceptance checks)
 - [ ] 06 Optional onboarding and free creator experience — BLOCKED on browser acceptance
 - [x] 07 Credit wallet and metering — DONE (focused local acceptance checks)
-- [ ] 08 Hybrid AI gateway — TODO
+- [x] 08 Hybrid AI gateway — DONE (focused local checks)
 - [ ] 09 Razorpay and INR — TODO
 - [ ] 10 Social channels and media — TODO
 - [ ] 11 Admin and operations — TODO
@@ -66,6 +66,13 @@
 - PostgreSQL append-only accounting for monthly included grants, purchases, prices, holds, usage, retries and releases. A shared transaction lock protects workspace and global caps. Metered managed chat, SSE streams, embeddings and fixed-price images. Retained the attempt counter and separate USD estimates. Uncertain calls wait for trusted evidence, including after restart.
 - Prisma 6.5 generate and migrate diff, db execute against disposable PostgreSQL with the previous schema, then migrate diff --exit-code showed no drift. Verified the ledger mutation trigger rejected UPDATE. node tools/db/schema-destructive-guard.mjs passed. Strict tsc -p /tmp/p5 passed for wallet and managed transport. node --test creatorkit/*.test.mjs passed 25. Focused vitest run passed 166 in 13 suites with isolated dependencies, PostgreSQL and mocked provider traffic. Covered final-credit and global races, duplicate completion and purchases, simultaneous grants, rollover, delayed invoices, version conflicts, crash recovery, interrupted and complete streaming, timeout retries, images and embeddings. git diff --check passed.
 - UTC calendar months assumed. Sandbox policy only. Managed access now requires CREATORKIT_WALLET_POLICY. No production migration, live payment or provider calls, automatic invoice polling or full monorepo build. Payment verification integration remains for billing work. Load-test the global writer lock before rollout. Phase 06 browser acceptance remains outstanding. Next is Phase 08 gateway, balance and cost preview.
+
+## Phase 08 — Hybrid AI gateway
+
+- Based on dmy5156/postmill 2ab513f. Changed apps/backend/src/api/routes/org-ai-settings.controller.ts, apps/frontend/src/{app/(app)/(site)/settings/ai/llm-providers,components/settings/ai}, libraries/nestjs-libraries/src/{ai,database/prisma/ai-settings,database/prisma/schema.prisma,database/prisma/migrations/20261217120000_managed_fallback_consent}, libraries/providers/{kernel,openai}, .env.example and agents/{security,billing}.md.
+- Added isolated provider transports, balance and maximum hold previews, key removal and owner consent tied to the current key revision. Only direct OpenAI invalid_api_key 401 responses for gpt-4.1-mini chat may activate paid fallback. Added an eight-attempt managed limit per scoped request/job and CREATORKIT_MANAGED_AI_DISABLED. Existing arbitrary provider fallback is disabled in SaaS.
+- Prisma 6.5 generate, migrate diff, db execute and drift check on disposable PostgreSQL passed. node tools/db/schema-destructive-guard.mjs passed. Focused vitest run passed 245 in 15 backend suites and 9 in two frontend suites. Includes encrypted keys, actual OpenAI adapter and SDK with mocked fetch, expired access, consent, redaction, stale settings and handles, no customer-key debit, timeouts, insufficient funds, emergency cutoff and UI permissions. node --test creatorkit/*.test.mjs passed 25. Strict tsc -p /tmp/p5 passed for wallet, managed transport, paid access and settings repository. git diff --check passed.
+- Used isolated dependencies and stubs for unrelated services. Full build, browser acceptance and live provider checks remain outstanding. Review the provider's invalid-key billing treatment before enabling consent. No production migration, deployment or external charges. Next is Phase 09 Razorpay and INR.
 
 ## External approvals pending
 

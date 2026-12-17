@@ -1,7 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma/prisma.service';
-import { AiAccessDenied, assertAi } from './paid-access';
+import { AiAccessDenied, assertAi, countManagedCall } from './paid-access';
 import {
   AiWallet,
   MANAGED_MODEL,
@@ -24,7 +24,9 @@ export class ManagedAiService {
       if (error instanceof AiAccessDenied) return false;
       throw error;
     }
-    return !(await this.db.aIOrgProviderConfig.findFirst(savedKey(orgId)));
+    if (await this.db.aIOrgProviderConfig.findFirst(savedKey(orgId))) return false;
+    const preview = await new AiWallet(this.db).preview(orgId);
+    return !!preview?.models.some((item) => item.model === MANAGED_MODEL && item.available);
   }
 
   // Forward the stream unchanged. Cancellation, parser failure or missing
@@ -59,8 +61,85 @@ export class ManagedAiService {
     return new Response(stream, { status: response.status, headers: response.headers });
   }
 
+  // Native OpenAI only. Never accept tenant URLs, provider error text, or a
+  // client-supplied assertion that a previous attempt was not billed.
+  customerTransport(
+    orgId: string,
+    binding: {
+      id: string;
+      updatedAt: Date;
+      apiKey: string;
+      allowed: boolean;
+    },
+  ): typeof globalThis.fetch {
+    return async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (
+        request.method !== 'POST' ||
+        url.origin !== 'https://api.openai.com' ||
+        !url.pathname.startsWith('/v1/')
+      )
+        throw new HttpException('Invalid OpenAI endpoint', 400);
+      await assertAi(orgId);
+      const current = await this.db.aIOrgProviderConfig.findFirst({
+        where: {
+          organizationId: orgId,
+          id: binding.id,
+          updatedAt: binding.updatedAt,
+          identifier: 'openai',
+          version: 'v1',
+          enabled: true,
+          isActive: true,
+        },
+        select: { allowManagedFallback: true },
+      });
+      if (!current) throw new HttpException('Provider settings changed', 409);
+      const payload = await request.text();
+      const headers = new Headers(request.headers);
+      headers.set('Authorization', 'Bearer ' + binding.apiKey);
+      const response = await globalThis
+        .fetch(url.href, {
+          method: 'POST',
+          headers,
+          body: payload,
+          redirect: 'error',
+          signal: request.signal,
+        })
+        .catch(() => {
+          throw new HttpException('Customer provider outcome unknown', 502);
+        });
+      if (response.ok) return response;
+      if (
+        response.status === 401 &&
+        current.allowManagedFallback &&
+        binding.allowed &&
+        url.href === 'https://api.openai.com/v1/chat/completions' &&
+        JSON.parse(payload).model === MANAGED_MODEL
+      ) {
+        const error = await response.json().catch(() => null);
+        if (error?.error?.code === 'invalid_api_key') {
+          return this.platform(orgId, { id: binding.id, updatedAt: binding.updatedAt })(url.href, {
+            method: 'POST',
+            body: payload,
+            signal: request.signal,
+            headers: request.headers,
+          });
+        }
+      }
+      throw new HttpException('Customer provider rejected the request', response.status);
+    };
+  }
+
+  transport(orgId: string) {
+    return this.platform(orgId);
+  }
+
   // Only this transport sees the secret. Never forward SDK headers or redirects.
-  transport(orgId: string): typeof globalThis.fetch {
+  private platform(
+    orgId: string,
+    rejected?: { id: string; updatedAt: Date },
+  ): typeof globalThis.fetch {
     return async (input, init) => {
       const request = new Request(input, init);
       const denied = () => new HttpException('Unsupported managed AI request', 400);
@@ -96,20 +175,26 @@ export class ManagedAiService {
       const payload = JSON.stringify(body);
       const fingerprint = createHash('sha256').update(payload).digest('hex');
       const operation = request.headers.get('idempotency-key') || randomUUID();
-      const hold = await wallet.reserve(orgId, operation, body.model, fingerprint);
+      await assertAi(orgId);
+      countManagedCall(orgId);
+      const hold = await wallet.reserve(orgId, operation, body.model, fingerprint, rejected);
       const key = process.env.CREATORKIT_ADMIN_OPENAI_KEY?.trim();
-      if (!key) throw denied();
-      const response = await globalThis.fetch(request.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + key,
-          'X-Client-Request-Id': hold.id,
-        },
-        body: payload,
-        redirect: 'error',
-        signal: request.signal,
-      });
+      if (!key || !requestLimit()) throw denied();
+      const response = await globalThis
+        .fetch(request.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + key,
+            'X-Client-Request-Id': hold.id,
+          },
+          body: payload,
+          redirect: 'error',
+          signal: request.signal,
+        })
+        .catch(() => {
+          throw new HttpException('Managed provider timeout or unknown outcome', 502);
+        });
       if (!response.ok) {
         await response.body?.cancel();
         throw new HttpException('Managed AI provider unavailable', 502);

@@ -53,7 +53,9 @@ it('limits paid keyless workspaces and rechecks credentials on existing handles'
         managedAi: service,
         _aiSettingsManager: { getSettings: async () => null },
         _ensureTelemetryConfigured: vi.fn(),
-        _resolveAI: () => ({ withManagedTransport: (transport: typeof fetch) => ({ transport }) }),
+        _resolveAI: () => ({
+          bindTransport: ({ fetch }: { fetch: typeof globalThis.fetch }) => ({ transport: fetch }),
+        }),
       });
       const config = await models.resolveConfigForScope('agent', id);
       expect(config).toMatchObject({ managed: true, providerId: 'openai', modelId: MANAGED_MODEL });

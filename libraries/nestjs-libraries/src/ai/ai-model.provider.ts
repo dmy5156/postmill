@@ -1,3 +1,4 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
 import { ManagedAiService, MANAGED_MODEL, MANAGED_IMAGE, MANAGED_EMBEDDING } from './managed-ai.service';
 import { assertAi, assertCurrentAi, AiAccessDenied } from '@postmill-ai/nestjs-libraries/ai/paid-access';
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
@@ -230,9 +231,23 @@ export class AIModelProvider {
     });
   }
 
+  private async _bindCustomer(config: ResolvedConfig, orgId?: string): Promise<ResolvedConfig> {
+    if (!orgId || !saasMode() || config.providerId !== 'openai' || config.version !== 'v1' ||
+        !this.managedAi || !config.adapter.bindTransport) return config;
+    const binding = await this._orgAiSettings.nativeOpenAI(orgId);
+    if (!binding) return config;
+    if (binding.apiKey !== config.creds.apiKey) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
+    const adapter = config.adapter.bindTransport({
+      mode: 'customer', fetch: this.managedAi.customerTransport(orgId, binding),
+    });
+    return {
+      ...config, adapter, creds: { ...config.creds, apiKey: 'customer', baseURL: 'https://api.openai.com/v1' },
+    };
+  }
+
   private _managedConfig(orgId: string, scope: AIScope): ResolvedConfig {
     const adapter = this._resolveAI('openai', { version: 'v1', orgId })
-      ?.withManagedTransport?.(this.managedAi.transport(orgId));
+      ?.bindTransport?.({ mode: 'managed', fetch: this.managedAi.transport(orgId) });
     if (!adapter) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
     return {
       managed: true, adapter, providerId: 'openai', version: 'v1',
@@ -279,7 +294,7 @@ export class AIModelProvider {
               settings,
             };
             if (this._hasRequiredCredentials(resolvedConfig)) {
-              return resolvedConfig;
+              return this._bindCustomer(resolvedConfig, orgId);
             }
           }
         }
@@ -330,7 +345,7 @@ export class AIModelProvider {
       );
     }
 
-    return resolvedConfig;
+    return this._bindCustomer(resolvedConfig, orgId);
   }
 
   private async _resolveWithRetry(scope: AIScope, orgId?: string, options?: ReasoningOptions): Promise<ResolvedConfig> {
@@ -419,7 +434,7 @@ export class AIModelProvider {
         );
       }
 
-      if (config.managed) throw primaryErr;
+      if (config.managed || saasMode()) throw primaryErr;
       const globalSettings = config.settings || await this._aiSettingsManager.getSettings();
       if (globalSettings?.fallbackProvider && globalSettings.fallbackProvider !== config.providerId) {
         const fallbackRef = this._parseProviderRef(globalSettings.fallbackProvider);
@@ -593,7 +608,7 @@ export class AIModelProvider {
           imageModel = config.adapter.createImageModel(config.creds, imageModelId);
         }
         if (!imageModel) {
-          if (config.managed) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
+          if (config.managed || saasMode()) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
           const globalSettings = config.settings || await this._aiSettingsManager.getSettings();
           const fallbackImageProvider = globalSettings?.fallbackImageProvider;
           if (fallbackImageProvider && fallbackImageProvider !== config.providerId) {
@@ -1400,7 +1415,7 @@ export class AIModelProvider {
     if (!creds) throw new Error(AI_NOT_CONFIGURED_MESSAGE);
     const adapter = this._resolveAI(providerId, { version, credentials: creds, orgId });
     if (!adapter) throw new Error(`AI provider adapter "${providerId}" is not registered.`);
-    return { adapter, creds };
+    return this._bindCustomer({ adapter, creds, providerId, version, modelId: modelId ?? '' }, orgId);
   }
 
   async generateTextWithModel(

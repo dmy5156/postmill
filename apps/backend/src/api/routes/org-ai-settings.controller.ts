@@ -114,6 +114,24 @@ export class OrgAiSettingsController {
     return { success: true };
   }
 
+  @Get('/gateway')
+  @RequirePermission('settings', 'read')
+  @PaidAi('settings:read')
+  gateway(@GetOrgFromRequest() org: Organization) {
+    return this._orgAiSettings.gateway(org.id);
+  }
+
+  @Put('/gateway/fallback')
+  @RequirePermission('settings', 'update')
+  @PaidAi('settings:update')
+  fallback(
+    @GetOrgFromRequest() org: Organization,
+    @Body('enabled') enabled: boolean,
+    @Body('revision') revision: string,
+  ) {
+    return this._orgAiSettings.setManagedFallback(org.id, enabled, revision);
+  }
+
   @Get('/budget')
   @RequirePermission('settings', 'read')
   async getBudget(@GetOrgFromRequest() org: Organization) {

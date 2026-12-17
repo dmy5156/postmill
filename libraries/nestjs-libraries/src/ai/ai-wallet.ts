@@ -44,6 +44,7 @@ function policy(): Policy | null {
 export function requestLimit() {
   const cap = Number(process.env.CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS);
   return saasMode() &&
+    process.env.CREATORKIT_MANAGED_AI_DISABLED !== 'true' &&
     process.env.CREATORKIT_ADMIN_OPENAI_KEY?.trim() &&
     integer(cap, 1) &&
     policy()?.prices[MANAGED_MODEL]
@@ -129,6 +130,43 @@ export class AiWallet {
     });
   }
 
+  async preview(organizationId: string) {
+    await assertAi(organizationId);
+    const policyData = policy();
+    if (!policyData || !saasMode()) return null;
+    const { version, prices } = policyData;
+    return this.write(async (tx) => {
+      const cycle = month();
+      await this.grant(tx, organizationId, cycle, policyData);
+      const balance = await this.project(tx, organizationId, cycle);
+      const global = await tx.aiWalletEntry.aggregate({
+        where: { cycle },
+        _sum: { exposure: true },
+      });
+      const attempts = await tx.credits.count({
+        where: {
+          organizationId,
+          type: 'managed_ai_request',
+          createdAt: { gte: new Date(cycle + '-01T00:00:00Z') },
+        },
+      });
+      const enabled = attempts < requestLimit();
+      const remaining = Math.min(
+        balance.included + balance.purchased,
+        policyData.orgCap - balance.exposure,
+        policyData.globalCap - (global._sum.exposure ?? 0),
+      );
+      const models = [MANAGED_MODEL, MANAGED_IMAGE, MANAGED_EMBEDDING]
+        .filter((model) => prices[model])
+        .map((model) => {
+          const { input, output, fixed } = prices[model];
+          const maximum = quote({ version, model, input, output, fixed });
+          return { model, maximum, available: enabled && maximum <= remaining };
+        });
+      return { ...balance, enabled, cycle, models };
+    });
+  }
+
   async balance(organizationId: string) {
     await assertAi(organizationId);
     return this.write(async (tx) => {
@@ -171,13 +209,35 @@ export class AiWallet {
     });
   }
 
-  async reserve(organizationId: string, requestId: string, model: string, fingerprint = requestId) {
+  async reserve(
+    organizationId: string,
+    requestId: string,
+    model: string,
+    fingerprint = requestId,
+    rejected?: { id: string; updatedAt: Date },
+  ) {
     await assertAi(organizationId);
     const reserved = await this.write(async (tx) => {
       const p = policy();
       const limit = requestLimit();
-      if (!p || !limit || (await tx.aIOrgProviderConfig.findFirst(savedKey(organizationId))))
-        throw new HttpException('Managed AI unavailable', 403);
+      const eligible =
+        rejected && model === MANAGED_MODEL
+          ? await tx.aIOrgProviderConfig.findFirst({
+              where: {
+                id: rejected.id,
+                updatedAt: rejected.updatedAt,
+                organizationId,
+                identifier: 'openai',
+                version: 'v1',
+                enabled: true,
+                isActive: true,
+                credentials: { not: null },
+                allowManagedFallback: true,
+              },
+              select: { id: true },
+            })
+          : !rejected && !(await tx.aIOrgProviderConfig.findFirst(savedKey(organizationId)));
+      if (!p || !limit || !eligible) throw new HttpException('Managed AI unavailable', 403);
       const cycle = month();
       if (!requestId || requestId.length > 256) throw new HttpException('Invalid request ID', 400);
       const prior = await tx.aiWalletReservation.findFirst({
