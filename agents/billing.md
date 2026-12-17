@@ -197,3 +197,55 @@ super-admin branch to the billing path.
 - **`NEXT_PUBLIC_ADDON_*` mirrors are build-time** — changing a backend `ADDON_*` without
   rebuilding the frontend with matching mirrors leaves the UI showing stale pack
   sizes/prices. Never call `addonPackSize()`/`addonPriceCents()` client-side.
+
+## CreatorKit managed AI wallet
+
+Use the same server-only configuration on every API and worker process. Apply the
+additive wallet migration before enabling managed AI. Keep CREATORKIT_SAAS,
+CREATORKIT_ADMIN_OPENAI_KEY and CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS configured.
+An empty CREATORKIT_WALLET_POLICY disables managed access. A customer key bypasses
+this wallet. The existing Credits managed_ai_request rows count provider attempts
+and AISpendLog remains estimated USD telemetry. Neither represents wallet funds.
+
+Example CREATORKIT_WALLET_POLICY JSON for disposable sandbox testing only.
+Get operator approval for prices, caps, grants and expiry before production.
+
+```json
+{
+  "version": "sandbox-v1",
+  "grants": { "STARTER": 200, "PRO": 600, "TEAM": 1000, "AGENCY": 1500 },
+  "orgCap": 1500,
+  "globalCap": 5000,
+  "prices": {
+    "gpt-4.1-mini": { "input": 12, "output": 500, "fixed": 0 },
+    "text-embedding-3-small": { "input": 10, "output": 0, "fixed": 0 },
+    "gpt-image-1-mini": { "input": 0, "output": 0, "fixed": 5 }
+  }
+}
+```
+
+Input and output rates are integer microcredits per token. Round the sum up
+once per request to whole credits. Images use a fixed whole-credit price for
+one low-quality 1024×1024 image. The chat hold assumes up to 1,048,576 input
+and 2,048 output tokens, embeddings up to 300,000 input tokens. Bump the policy
+version when rates change. Existing reservations keep their original prices.
+
+Grants accrue lazily once per verified paid workspace per UTC calendar month.
+Included credits expire at the month boundary, even after a mid-month plan
+change. Purchased credits carry over. Both caps measure charges plus open
+holds in credits for the originating month. A shared PostgreSQL transaction
+lock serializes wallet writes across processes. Never hold it during network I/O.
+
+Only a verified billing consumer may call AiWallet.purchase with a stable
+provider-qualified payment ID. No public top-up endpoint is enabled here.
+Pass a stable idempotency key for retries. Without one, identical pending
+payloads are blocked, but completed calls with no key count as new requests.
+
+For recovery use AiWallet.pending(organizationId) from a trusted service.
+Match the reservation ID to OpenAI's X-Client-Request-Id and verify the invoice.
+Call settle with the organization, reservation ID, unique evidence ID and
+confirmed input/output counts, or 'unbilled' only on positive confirmation.
+Never expire a hold on elapsed time alone. Replaying identical evidence is safe.
+A late refund restores purchased credits and returns included credits only to
+the original cycle. Unmatched, conflicting or over-quote usage requires review.
+No automatic provider invoice polling is configured.

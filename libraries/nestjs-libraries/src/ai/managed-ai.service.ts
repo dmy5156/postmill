@@ -1,30 +1,23 @@
 import { HttpException, Injectable } from '@nestjs/common';
-import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma/prisma.service';
 import { AiAccessDenied, assertAi } from './paid-access';
-
-export const MANAGED_MODEL = 'gpt-4.1-mini';
-export const MANAGED_IMAGE = 'gpt-image-1-mini';
-export const MANAGED_EMBEDDING = 'text-embedding-3-small';
-const usageType = 'managed_ai_request';
-
-function limit() {
-  const cap = Number(process.env.CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS);
-  return saasMode() && process.env.CREATORKIT_ADMIN_OPENAI_KEY?.trim() &&
-    Number.isSafeInteger(cap) && cap > 0 ? cap : 0;
-}
-
-const savedKey = (organizationId: string) => ({
-  where: { organizationId, credentials: { not: null } },
-  select: { id: true },
-});
+import {
+  AiWallet,
+  MANAGED_MODEL,
+  MANAGED_IMAGE,
+  MANAGED_EMBEDDING,
+  requestLimit,
+  savedKey,
+} from './ai-wallet';
+export { MANAGED_MODEL, MANAGED_IMAGE, MANAGED_EMBEDDING };
 
 @Injectable()
 export class ManagedAiService {
   constructor(private readonly db: PrismaService) {}
 
   async available(orgId: string) {
-    if (!limit()) return false;
+    if (!requestLimit()) return false;
     try {
       await assertAi(orgId);
     } catch (error) {
@@ -34,26 +27,36 @@ export class ManagedAiService {
     return !(await this.db.aIOrgProviderConfig.findFirst(savedKey(orgId)));
   }
 
-  // Serialize reservations across processes. Count retries and ambiguous failures
-  // as attempts, and never hold the database lock during a network call.
-  private async reserve(orgId: string) {
-    await assertAi(orgId);
-    await this.db.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${orgId} FOR UPDATE`;
-      const cap = limit();
-      if (!cap || await tx.aIOrgProviderConfig.findFirst(savedKey(orgId))) {
-        throw new HttpException('Managed AI unavailable', 403);
-      }
-      const start = new Date();
-      start.setUTCDate(1);
-      start.setUTCHours(0, 0, 0, 0);
-      const usage = { organizationId: orgId, type: usageType };
-      const used = await tx.credits.count({
-        where: { ...usage, createdAt: { gte: start } },
-      });
-      if (used >= cap) throw new HttpException('Monthly AI limit reached', 429);
-      await tx.credits.create({ data: { ...usage, credits: 1 } });
-    });
+  // Forward the stream unchanged. Cancellation, parser failure or missing
+  // terminal usage leaves the hold for invoice reconciliation.
+  private meterStream(response: Response, settle: (value: any) => Promise<void>) {
+    if (!response.body) return response;
+    let buffer = '';
+    let finalUsage: unknown;
+    let done = false;
+    const decoder = new TextDecoder();
+    const stream = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        async transform(chunk, controller) {
+          buffer += decoder.decode(chunk, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop()!;
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim();
+            if (data === '[DONE]') {
+              if (!done && finalUsage) await settle(finalUsage);
+              done = true;
+            } else {
+              const event = JSON.parse(data);
+              if (event.usage) finalUsage = event;
+            }
+          }
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    return new Response(stream, { status: response.status, headers: response.headers });
   }
 
   // Only this transport sees the secret. Never forward SDK headers or redirects.
@@ -68,11 +71,19 @@ export class ManagedAiService {
       switch (request.url) {
         case 'https://api.openai.com/v1/chat/completions':
           if (body.model !== MANAGED_MODEL) throw denied();
-          body.max_completion_tokens = Math.min(2048, body.max_completion_tokens ?? body.max_tokens ?? 2048);
+          body.max_completion_tokens = Math.min(
+            2048,
+            body.max_completion_tokens ?? body.max_tokens ?? 2048,
+          );
+          if (!Number.isSafeInteger(body.max_completion_tokens) || body.max_completion_tokens < 1)
+            throw denied();
+          if (body.stream) body.stream_options = { include_usage: true };
           delete body.max_tokens;
           break;
         case 'https://api.openai.com/v1/images/generations':
           if (body.model !== MANAGED_IMAGE) throw denied();
+          if (body.stream) throw denied();
+          body.size = '1024x1024';
           body.quality = 'low';
           break;
         case 'https://api.openai.com/v1/embeddings':
@@ -81,13 +92,21 @@ export class ManagedAiService {
         default:
           throw denied();
       }
-      await this.reserve(orgId);
+      const wallet = new AiWallet(this.db);
+      const payload = JSON.stringify(body);
+      const fingerprint = createHash('sha256').update(payload).digest('hex');
+      const operation = request.headers.get('idempotency-key') || randomUUID();
+      const hold = await wallet.reserve(orgId, operation, body.model, fingerprint);
       const key = process.env.CREATORKIT_ADMIN_OPENAI_KEY?.trim();
       if (!key) throw denied();
       const response = await globalThis.fetch(request.url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify(body),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + key,
+          'X-Client-Request-Id': hold.id,
+        },
+        body: payload,
         redirect: 'error',
         signal: request.signal,
       });
@@ -95,6 +114,20 @@ export class ManagedAiService {
         await response.body?.cancel();
         throw new HttpException('Managed AI provider unavailable', 502);
       }
+      const settle = async (value: any) => {
+        const evidence = response.headers.get('x-request-id') || value?.id || hold.id;
+        if (body.model === MANAGED_IMAGE) {
+          if (value?.data?.length === 1)
+            await wallet.settle(orgId, hold.id, evidence, { input: 0, output: 0 });
+          return;
+        }
+        const input = value?.usage?.prompt_tokens;
+        const output = body.model === MANAGED_EMBEDDING ? 0 : value?.usage?.completion_tokens;
+        if (Number.isSafeInteger(input) && Number.isSafeInteger(output))
+          await wallet.settle(orgId, hold.id, evidence, { input, output });
+      };
+      if (body.stream) return this.meterStream(response, settle);
+      await settle(await response.clone().json());
       return response;
     };
   }

@@ -6,7 +6,7 @@
 - [x] 04 Free plan and fail-closed billing — DONE (focused local acceptance checks)
 - [x] 05 Paid AI enforcement — DONE (focused local acceptance checks)
 - [ ] 06 Optional onboarding and free creator experience — BLOCKED on browser acceptance
-- [ ] 07 Credit wallet and metering — TODO
+- [x] 07 Credit wallet and metering — DONE (focused local acceptance checks)
 - [ ] 08 Hybrid AI gateway — TODO
 - [ ] 09 Razorpay and INR — TODO
 - [ ] 10 Social channels and media — TODO
@@ -59,6 +59,13 @@
 - Dedicated server-only OpenAI access requires paid authorization and no stored AI credentials. Both CREATORKIT_ADMIN_OPENAI_KEY and a positive CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS are required on API and workers. Defaults off. Each attempted dispatch reserves a Credits row of type managed_ai_request per workspace per UTC month. This safety cap includes retries and uncertain outcomes. It does not debit a customer wallet. No failed-key switch. Restricted models and paths for chat, embeddings and generated images.
 - node --test creatorkit/*.test.mjs passed 25. Focused vitest run passed 160 backend tests across 11 suites including managed-ai.int-spec, paid access, setup, organization and post.activity. Used disposable PostgreSQL and mocked outbound fetch, including concurrent final-slot reservations. Frontend vitest run passed 54 across setup-wizard, layout.component, use-ai-active, useAiUsage, dashboard.setup and dashboard.component. Temporary aliases and stubs isolated unrelated dependencies. Strict tsc -p /tmp/p5 passed for managed-ai.service.ts. git diff --check passed.
 - Partial monorepo dependencies prevent full builds and running Playwright here. Verify fresh signup through dashboard with network capture, invitees and expired subscriptions in browser CI. Run provider sandbox checks before enabling. No production secrets, database changes or live provider calls. Next is Phase 07 wallet and metering after acceptance.
+
+## Phase 07 — Credit wallet and metering
+
+- Based on dmy5156/postmill 24a86cc. Changed libraries/nestjs-libraries/src/ai/{ai-wallet,managed-ai.service} and their integration tests, database/prisma/schema.prisma, migrations/20261217110000_creatorkit_wallet, .env.example and agents/billing.md.
+- PostgreSQL append-only accounting for monthly included grants, purchases, prices, holds, usage, retries and releases. A shared transaction lock protects workspace and global caps. Metered managed chat, SSE streams, embeddings and fixed-price images. Retained the attempt counter and separate USD estimates. Uncertain calls wait for trusted evidence, including after restart.
+- Prisma 6.5 generate and migrate diff, db execute against disposable PostgreSQL with the previous schema, then migrate diff --exit-code showed no drift. Verified the ledger mutation trigger rejected UPDATE. node tools/db/schema-destructive-guard.mjs passed. Strict tsc -p /tmp/p5 passed for wallet and managed transport. node --test creatorkit/*.test.mjs passed 25. Focused vitest run passed 166 in 13 suites with isolated dependencies, PostgreSQL and mocked provider traffic. Covered final-credit and global races, duplicate completion and purchases, simultaneous grants, rollover, delayed invoices, version conflicts, crash recovery, interrupted and complete streaming, timeout retries, images and embeddings. git diff --check passed.
+- UTC calendar months assumed. Sandbox policy only. Managed access now requires CREATORKIT_WALLET_POLICY. No production migration, live payment or provider calls, automatic invoice polling or full monorepo build. Payment verification integration remains for billing work. Load-test the global writer lock before rollout. Phase 06 browser acceptance remains outstanding. Next is Phase 08 gateway, balance and cost preview.
 
 ## External approvals pending
 

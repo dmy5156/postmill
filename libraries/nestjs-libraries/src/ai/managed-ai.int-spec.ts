@@ -9,7 +9,20 @@ it('limits paid keyless workspaces and rechecks credentials on existing handles'
   vi.stubEnv('CREATORKIT_SAAS', 'true');
   vi.stubEnv('CREATORKIT_ADMIN_OPENAI_KEY', 'test-only');
   vi.stubEnv('CREATORKIT_ADMIN_AI_MONTHLY_REQUESTS', '1');
-  const network = vi.fn(async () => new Response('{}'));
+  vi.stubEnv(
+    'CREATORKIT_WALLET_POLICY',
+    JSON.stringify({
+      version: 'test-v2',
+      grants: { TEAM: 200 },
+      orgCap: 200,
+      globalCap: 1000000,
+      prices: { [MANAGED_MODEL]: { input: 12, output: 500, fixed: 0 } },
+    }),
+  );
+  const network = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ usage: { prompt_tokens: 100, completion_tokens: 5 } })),
+  );
   vi.stubGlobal('fetch', network);
   const db = getTestPrisma(inject('dbUrl'));
   try {
@@ -24,8 +37,11 @@ it('limits paid keyless workspaces and rechecks credentials on existing handles'
       await expect(send(url, opts)).rejects.toMatchObject({ status: 402 });
       await db.subscription.create({
         data: {
-          organizationId: id, subscriptionTier: 'TEAM', totalChannels: 5,
-          verifiedAt: new Date(), coverageStatus: 'active',
+          organizationId: id,
+          subscriptionTier: 'TEAM',
+          totalChannels: 5,
+          verifiedAt: new Date(),
+          coverageStatus: 'active',
           paidThrough: new Date(Date.now() + 60000),
         },
       });
@@ -45,14 +61,24 @@ it('limits paid keyless workspaces and rechecks credentials on existing handles'
       await expect(send('https://example.org', opts)).rejects.toMatchObject({ status: 400 });
       await expect(send(url, { ...opts, body: '{}' })).rejects.toMatchObject({ status: 400 });
       expect(network).not.toHaveBeenCalled();
-      const results = await Promise.allSettled([config!.adapter.transport(url, opts), send(url, opts)]);
-      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
-      expect(results).toContainEqual(expect.objectContaining({
-        status: 'rejected', reason: expect.objectContaining({ status: 429 }),
-      }));
-      expect(network).toHaveBeenCalledWith(url, expect.objectContaining({
-        redirect: 'error', headers: expect.objectContaining({ Authorization: 'Bearer test-only' }),
-      }));
+      const results = await Promise.allSettled([
+        config!.adapter.transport(url, opts),
+        send(url, { ...opts, body: JSON.stringify({ model: MANAGED_MODEL, temperature: 0 }) }),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(results).toContainEqual(
+        expect.objectContaining({
+          status: 'rejected',
+          reason: expect.objectContaining({ status: 429 }),
+        }),
+      );
+      expect(network).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          redirect: 'error',
+          headers: expect.objectContaining({ Authorization: 'Bearer test-only' }),
+        }),
+      );
       await db.aIOrgProviderConfig.create({
         data: { organizationId: id, identifier: 'openai', credentials: 'saved' },
       });
