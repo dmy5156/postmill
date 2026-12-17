@@ -721,6 +721,12 @@
       "@postmill-ai/provider-qwen/*": [
         "libraries/providers/qwen/src/*"
       ],
+      "@postmill-ai/provider-razorpay": [
+        "libraries/providers/razorpay/src"
+      ],
+      "@postmill-ai/provider-razorpay/*": [
+        "libraries/providers/razorpay/src/*"
+      ],
       "@postmill-ai/provider-rebrandly": [
         "libraries/providers/rebrandly/src"
       ],

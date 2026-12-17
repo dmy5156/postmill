@@ -1,3 +1,4 @@
+import { InrRepository } from './inr.repository';
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@postmill-ai/nestjs-libraries/database/prisma/prisma.service';
 
@@ -21,6 +22,8 @@ export class PaymentEventRepository {
     private readonly _paymentEvent: PrismaRepository<'paymentEvent'>,
     private readonly _subscription: PrismaRepository<'subscription'>
   ) {}
+
+  get inr() { return new InrRepository(this._paymentEvent); }
 
   async exists(id: string): Promise<boolean> {
     const found = await this._paymentEvent.model.paymentEvent.findUnique({

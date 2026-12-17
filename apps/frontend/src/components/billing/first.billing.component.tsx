@@ -1,5 +1,6 @@
 'use client';
 
+import { InrBilling } from './inr-billing';
 import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
@@ -237,6 +238,7 @@ export const FirstBillingComponent = () => {
   );
 
   const price = useMemo(() => Object.entries(pricing).filter(([key]) => key !== 'FREE'), []);
+  if (payments.provider === 'razorpay') return <InrBilling />;
 
   return (
     <div className="blurMe flex flex-1 flex-col bg-newBgColorInner pb-[60px] mobile:pb-[100px]">

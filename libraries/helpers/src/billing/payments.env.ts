@@ -42,6 +42,12 @@ export const PAYMENT_PROVIDER_ENV = {
     publicKeyEnv: 'PAYPAL_CLIENT_ID',
     displayName: 'PayPal',
   },
+  razorpay: {
+    enabledBy: 'RAZORPAY_KEY_ID',
+    required: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_INR_CATALOG'],
+    checkoutMode: 'hosted',
+    displayName: 'Razorpay',
+  },
   apple: {
     enabledBy: 'APPLE_IAP_BUNDLE_ID',
     required: ['APPLE_IAP_BUNDLE_ID', 'APPLE_IAP_ISSUER_ID', 'APPLE_IAP_KEY_ID', 'APPLE_IAP_PRIVATE_KEY', 'APPLE_IAP_APP_APPLE_ID'],
@@ -79,6 +85,7 @@ export function saasMode(env: Env = process.env): boolean {
 }
 
 export function isPaymentProviderConfigured(id: PaymentProviderId, env: Env = process.env): boolean {
+  if (id === 'razorpay' && !saasMode(env)) return false;
   if (saasMode(env)) return PAYMENT_PROVIDER_ENV[id].required.every(key => !!env[key]?.trim());
   return !!env[PAYMENT_PROVIDER_ENV[id].enabledBy];
 }

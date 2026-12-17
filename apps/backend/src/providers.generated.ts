@@ -108,6 +108,7 @@ import postmarkModules from '@postmill-ai/provider-postmark';
 import protonvpnModules from '@postmill-ai/provider-protonvpn';
 import purevpnModules from '@postmill-ai/provider-purevpn';
 import qwenModules from '@postmill-ai/provider-qwen';
+import razorpayModules from '@postmill-ai/provider-razorpay';
 import rebrandlyModules from '@postmill-ai/provider-rebrandly';
 import recraftModules from '@postmill-ai/provider-recraft';
 import redditModules from '@postmill-ai/provider-reddit';
@@ -276,6 +277,7 @@ export const providerModules: ProviderModule<any, any>[] = [
   ...protonvpnModules,
   ...purevpnModules,
   ...qwenModules,
+  ...razorpayModules,
   ...rebrandlyModules,
   ...recraftModules,
   ...redditModules,

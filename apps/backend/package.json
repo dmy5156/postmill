@@ -125,6 +125,7 @@
     "@postmill-ai/provider-protonvpn": "workspace:*",
     "@postmill-ai/provider-purevpn": "workspace:*",
     "@postmill-ai/provider-qwen": "workspace:*",
+    "@postmill-ai/provider-razorpay": "workspace:*",
     "@postmill-ai/provider-rebrandly": "workspace:*",
     "@postmill-ai/provider-recraft": "workspace:*",
     "@postmill-ai/provider-reddit": "workspace:*",

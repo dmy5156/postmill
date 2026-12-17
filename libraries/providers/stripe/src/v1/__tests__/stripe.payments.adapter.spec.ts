@@ -112,6 +112,7 @@ describe('receiveWebhook', () => {
           providerSubscriptionRef: 'sub_1',
           isTrialing: true,
           cancelAt: null,
+          expiresAt: null,
           pendingTier: null,
         },
       },

@@ -45,8 +45,10 @@ describe('payments env table ↔ kernel modules lockstep', () => {
         expect(row.required).toContain(row.enabledBy);
       });
 
-      it('isConfigured() flips on exactly the enabling key', () => {
+      it('honours provider-specific activation requirements', () => {
         const saved: Record<string, string | undefined> = {};
+        saved.CREATORKIT_SAAS = process.env.CREATORKIT_SAAS;
+        process.env.CREATORKIT_SAAS = id === 'razorpay' ? 'true' : 'false';
         for (const key of row.required) {
           saved[key] = process.env[key];
           delete process.env[key];
@@ -55,10 +57,21 @@ describe('payments env table ↔ kernel modules lockstep', () => {
           expect(capability.isConfigured()).toBe(false);
           expect(isPaymentProviderConfigured(id, process.env)).toBe(false);
           process.env[row.enabledBy] = 'x';
+          if (id === 'razorpay') {
+            for (const key of row.required) process.env[key] = 'test';
+            for (const key of row.required) {
+              delete process.env[key];
+              expect(capability.isConfigured()).toBe(false);
+              expect(isPaymentProviderConfigured(id, process.env)).toBe(false);
+              process.env[key] = 'test';
+            }
+          }
           expect(capability.isConfigured()).toBe(true);
           expect(isPaymentProviderConfigured(id, process.env)).toBe(true);
         } finally {
-          for (const key of row.required) {
+          saved.CREATORKIT_SAAS = process.env.CREATORKIT_SAAS;
+        process.env.CREATORKIT_SAAS = id === 'razorpay' ? 'true' : 'false';
+        for (const key of row.required) {
             if (saved[key] === undefined) delete process.env[key];
             else process.env[key] = saved[key];
           }

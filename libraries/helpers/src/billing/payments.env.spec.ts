@@ -57,7 +57,7 @@ describe('payments env', () => {
     });
 
     it('invalid flag values fall back but are reported', () => {
-      expect(resolveDefaultWebPaymentProvider({ ...stripe, PAYMENTS_PROVIDER: 'razorpay' })).toMatchObject({
+      expect(resolveDefaultWebPaymentProvider({ ...stripe, PAYMENTS_PROVIDER: 'unknown_vendor' })).toMatchObject({
         providerId: 'stripe',
         reason: 'invalid',
         detail: expect.stringContaining('not a known payment provider'),
@@ -113,4 +113,12 @@ it('keeps SaaS limits active without exposing incomplete checkout providers', ()
   expect(publicPaymentsConfig({ ...env, ...stripe, STRIPE_SECRET_KEY: ' ' }).enabled).toBe(false);
   expect(configuredPaymentProviders({ ...env, ...stripe })).toEqual(['stripe']);
   expect(() => billingEnabled({ CREATORKIT_SAAS: 'typo' })).toThrow();
+});
+
+it('selects Razorpay only with complete SaaS credentials and publishes no checkout secrets', () => {
+  const env = { CREATORKIT_SAAS: 'true', RAZORPAY_KEY_ID: 'key', RAZORPAY_KEY_SECRET: 'private',
+    RAZORPAY_WEBHOOK_SECRET: 'signature', RAZORPAY_INR_CATALOG: '[]', PAYMENTS_PROVIDER: 'razorpay' };
+  expect(configuredPaymentProviders({ ...env, RAZORPAY_WEBHOOK_SECRET: '' })).toEqual([]);
+  expect(publicPaymentsConfig(env)).toEqual({ enabled: true, defaultProvider: 'razorpay',
+    providers: [{providerId:'razorpay', displayName:'Razorpay', checkoutMode:'hosted'}] });
 });

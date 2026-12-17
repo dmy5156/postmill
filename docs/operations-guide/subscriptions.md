@@ -329,3 +329,24 @@ Most billing-management routes require the `billing:manage` RBAC permission, but
 - [Subscription & Billing](../user-guide/subscription-and-billing.md) — end-user guide to plans, add-ons, and the `/billing` UI
 
 > Verified against v1.6.0
+
+## CreatorKit Razorpay INR checkout
+
+Use a Razorpay Test Mode account with subscriptions and payment links enabled. Apply the additive Prisma migration `20261217130000_razorpay_inr` and regenerate the client before enabling billing. Set `CREATORKIT_SAAS=true`, `PAYMENTS_PROVIDER=razorpay` and the four server-only Razorpay settings in `.env.example`. Use a separate webhook secret. Keep credentials out of browser settings and logs.
+
+Create each recurring plan in the same account. Copy its ID into the JSON catalog with an immutable SKU, positive integer paise, tier, period and number of cycles. The server checks the amount, INR currency and one-month or one-year interval before reserving checkout. The sample STARTER plan charges ₹149 (14900 paise) per month for 12 cycles. The separate pack illustrates a one-time purchase for paid organizations. Both are test examples. Omit unpublished plans. Use new SKUs for changed terms. USD plans and recurring add-ons have no automatic INR conversion. Trials, promo codes, plan changes and proration are unavailable here.
+
+Configure HTTPS POST to the backend API base plus `/payments/webhooks/razorpay`. Preserve the exact request bytes and `X-Razorpay-Signature` through the proxy. Enable `subscription.charged`, `subscription.cancelled`, `subscription.expired`, `subscription.completed`, `payment_link.paid` and `refund.processed`. Failed payments and redirects grant nothing. Signed body hashes and persistent business IDs protect against replays. Confirm receipt and coverage after returning to Billing and refreshing.
+
+Stopping renewal cancels the vendor subscription and keeps existing paid time. Billing managers can request the outstanding balance via POST `/billing/refund-charges` with a chargeIds array of verified payment IDs. Issue partial refunds through Razorpay. Only processed refund webhooks update receipts, proportionally reverse credits or revoke fully refunded current coverage. Stop renewal separately if needed. Local receipts show payment and refund amounts. Obtain tax invoices from the provider.
+
+If checkout creation times out, reconcile the organization's pending InrCheckout with the provider using checkout notes before retrying. A pending subscription without an attached URL blocks another subscription. Confirm the vendor state before repairing the mapping or closing a stale reservation. Investigate rejected deliveries and redeliver after correcting the cause.
+
+Before live activation, rehearse hosted checkout, renewal, failed payments, replay, cancellation and partial and full refunds in Test Mode. Confirm account eligibility, pricing, cycle counts, taxes and live approval separately. Configure matching live credentials, plans and webhooks only after sign-off.
+
+### Razorpay references reviewed
+
+- [Signature verification and delivery ordering](https://razorpay.com/docs/webhooks/validate-test/)
+- [Create subscriptions](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) and [cancel subscriptions](https://razorpay.com/docs/api/payments/subscriptions/cancel-subscription/)
+- [Standard payment links](https://razorpay.com/docs/api/payments/payment-links/create-standard/) and [normal refunds](https://razorpay.com/docs/api/refunds/create-normal/)
+- Event examples for [subscriptions](https://razorpay.com/docs/webhooks/subscriptions/), [payment links](https://razorpay.com/docs/webhooks/payment-links/) and [refunds](https://razorpay.com/docs/webhooks/refunds/)

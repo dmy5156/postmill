@@ -1,4 +1,4 @@
-import { verifiedCoverage, entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
+import { hasPaidCoverage, verifiedCoverage, entitled } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/coverage';
 import { saasMode, configuredPaymentProviders } from '@postmill-ai/helpers/billing/payments.env';
 import {
   BadRequestException,
@@ -227,6 +227,9 @@ export class PaymentsService {
     }
     return {
       ...deployment,
+      ...(binding?.providerId === 'razorpay' ? {
+        inr: await this.inrConfig(org.id, binding),
+      } : {}),
       org: binding
         ? {
             provider: binding.providerId,
@@ -242,11 +245,46 @@ export class PaymentsService {
     };
   }
 
+  private async inrConfig(orgId: string, binding: Binding) {
+    const sub = await this._subscriptionService.getSubscription(orgId);
+    return {
+      paid: hasPaidCoverage(sub),
+      tier: sub?.subscriptionTier,
+      end: sub?.paidThrough,
+      renewing: !!binding.customerRef && await this._paymentEventRepository.inr.isOpen(orgId, binding.customerRef),
+      catalog: this._require(binding, 'inrCatalog')().map(item => 'credits' in item
+        ? { sku:item.sku, paise:item.paise, credits:item.credits }
+        : { sku:item.sku, paise:item.paise, tier:item.tier, period:item.period, cycles:item.cycles }),
+    };
+  }
+
+  async startInr(organizationId: string, sku: string) {
+    const binding = await this._bind(await this._org(organizationId));
+    if (!saasMode() || binding.providerId !== 'razorpay') throw new BadRequestException('INR checkout unavailable');
+    const item = this._require(binding, 'inrCatalog')().find(row => row.sku === sku);
+    if (!item) throw new BadRequestException('Unknown INR item');
+    await this._require(binding, "validateInr")(item);
+    const checkout = await this._paymentEventRepository.inr.begin(organizationId, item);
+    if (checkout.url) return { url: checkout.url };
+    const result = await this._require(binding, 'hostedInr')(organizationId,checkout.id,item);
+    await this._paymentEventRepository.inr.attach(checkout.id, result);
+    return { url:result.url };
+  }
+
   getPackages() {
     // Self-hosted instances have no provider: return an empty catalog rather
     // than letting a vendor 401 bubble up (the frontend force-logs-out on 401).
     if (!this._config.billingEnabled() || (saasMode() && !configuredPaymentProviders().length)) {
       return {};
+    }
+    if (this._config.defaultWebProvider() === 'razorpay') {
+      const items = this._config.resolve('razorpay').inrCatalog!();
+      const list = (period: PaymentsPeriod) => items.flatMap(item =>
+        'tier' in item && item.period === period ? [{
+          name:item.tier, recurring:period === 'MONTHLY' ? 'month' : 'year',
+          price:item.paise / 100, currency:'INR', paise:item.paise,
+        }] : []);
+      return { month:list('MONTHLY'), year:list('YEARLY') };
     }
     const plans = Object.entries(pricing).filter(([key]) => key !== 'FREE').map(([name, plan]) => ({
       name,
@@ -310,6 +348,12 @@ export class PaymentsService {
   ) {
     const org = await this._org(organizationId);
     const binding = await this._bind(org);
+    if (binding.providerId === 'razorpay') {
+      const plan = this._require(binding, 'inrCatalog')().find(item =>
+        'tier' in item && item.tier === body.billing && item.period === body.period);
+      if (!plan) throw new BadRequestException('INR plan unavailable');
+      return this.startInr(organizationId, plan.sku);
+    }
     const identifier = makeId(10);
     const { billing, period, ...attribution } = body;
     const metadata = Object.fromEntries(
@@ -385,6 +429,7 @@ export class PaymentsService {
 
   async changePlan(organizationId: string, userId: string, tier: BillingTier) {
     const current = await this._subscriptionService.getSubscription(organizationId);
+    if (current?.provider === 'razorpay') throw new PaymentsUnsupportedOperationError('razorpay', 'changePlan');
     const currentTier = current?.subscriptionTier === 'FREE' ? 'STARTER' : current?.subscriptionTier || 'STARTER';
     if (currentTier === tier) {
       return { ok: true };
@@ -448,6 +493,12 @@ export class PaymentsService {
     const org = await this._org(organizationId);
     const binding = await this._bind(org);
     const customerRef = await this._ensureCustomer(org, binding);
+    if (binding.providerId === 'razorpay') {
+      const ref = this._requireCustomer(binding);
+      await this._require(binding, 'cancelNow')(ref);
+      const end = await this._paymentEventRepository.inr.stop(organizationId, ref);
+      return { id, cancel_at: end ?? undefined };
+    }
     const result = await this._require(binding, 'setCancelAtPeriodEnd')(customerRef!, 'toggle');
     if (result.canceledNow) {
       // The vendor already tore it down (payment had failed) — drop our row too.
@@ -468,6 +519,10 @@ export class PaymentsService {
     const binding = await this._bind(org);
     const customerRef = this._requireCustomer(binding);
     await this._require(binding, 'cancelNow')(customerRef);
+    if (binding.providerId === 'razorpay') {
+      await this._paymentEventRepository.inr.stop(organizationId, customerRef);
+      return { cancelled: true };
+    }
     await this._subscriptionService.deleteSubscription(customerRef, binding.providerId);
     return { cancelled: true };
   }
@@ -506,6 +561,15 @@ export class PaymentsService {
   async getCharges(organizationId: string) {
     const org = await this._org(organizationId);
     const binding = await this.resolveOrgProvider(org);
+    if (binding?.providerId === 'razorpay') {
+      const receipts = await this._paymentEventRepository.inr.list(organizationId);
+      return receipts.map(r => ({
+        id:r.paymentId, amount:r.checkout.paise, currency:'inr',
+        created:Math.floor(r.createdAt.getTime()/1000), status:'succeeded',
+        refunded:r.refunded === r.checkout.paise, amount_refunded:r.refunded,
+        description:r.checkout.sku, receipt_url:null, invoice:null, invoice_pdf:null,
+      }));
+    }
     if (!binding?.customerRef || !binding.capability.listCharges) {
       return [];
     }
@@ -529,6 +593,20 @@ export class PaymentsService {
     const org = await this._org(organizationId);
     const binding = await this._bind(org);
     const current = saasMode() ? await this._subscriptionService.getSubscription(organizationId) : null;
+    if (binding.providerId === 'razorpay') {
+      const receipts = await this._paymentEventRepository.inr.list(organizationId);
+      const refunded: string[] = [], failed: string[] = [];
+      for (const id of new Set(chargeIds)) {
+        const r = receipts.find(row => row.paymentId === id);
+        if (!r || r.refunded >= r.checkout.paise) { failed.push(id); continue; }
+        try {
+          await this._require(binding, 'refundInr')(id, r.checkout.paise - r.refunded);
+          refunded.push(id);
+        } catch { failed.push(id); }
+      }
+      // Only refund.processed changes balances or coverage.
+      return { refunded, failed };
+    }
     const result = await this._require(binding, 'refund')(this._requireCustomer(binding), chargeIds);
     // The refund API does not identify the invoice period. Suspend access
     // pending reconciliation instead of assuming the refunded period is paid.
@@ -582,6 +660,7 @@ export class PaymentsService {
     }
     const binding = await this._bind(org);
     const customerRef = await this._ensureCustomer(org, binding);
+    if (binding.providerId === 'razorpay') throw new PaymentsUnsupportedOperationError('razorpay','addons');
     await this._require(binding, 'upsertAddon')(customerRef!, this._addon(type), packs);
     // Write-through so the purchased capacity reflects immediately; the vendor
     // webhook stays the reconciler. Idempotent.
@@ -692,7 +771,7 @@ export class PaymentsService {
     } catch (e) {
       // Sanitized: the vendor only needs a retryable status, never our stack.
       throw new HttpException(
-        { statusCode: 500, message: (e as Error)?.message ?? 'Webhook processing failed' },
+        { statusCode: 500, message: providerId === 'razorpay' ? 'Razorpay reconciliation failed' : (e as Error)?.message ?? 'Webhook processing failed' },
         500
       );
     }
@@ -701,6 +780,12 @@ export class PaymentsService {
   /** The single sink for vendor state. Returns the historical `{ ok }` shapes. */
   async applyEvent(providerId: string, event: NormalizedPaymentEvent, capability?: PaymentsCapability) {
     const cap = capability ?? this._config.resolve(providerId);
+    if (event.type === 'inr.payment') {
+      if (providerId !== 'razorpay' || cap.name !== providerId || !saasMode())
+        throw new BadRequestException('Invalid INR provider');
+      await this._paymentEventRepository.inr.apply(event);
+      return { ok: true };
+    }
     const { org, rebound } = await this._resolveEventOrg(providerId, event);
 
     switch (event.type) {

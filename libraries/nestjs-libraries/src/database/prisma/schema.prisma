@@ -2284,3 +2284,35 @@ model AiWalletUsage {
   createdAt     DateTime @default(now())
   reservation   AiWalletReservation @relation(fields: [reservationId], references: [id])
 }
+
+// Immutable checkout terms. Only one open hosted subscription per workspace.
+model InrCheckout {
+  id             String   @id @default(uuid())
+  organizationId String
+  openOrg        String?  @unique
+  vendorId       String?  @unique
+  url            String?
+  sku            String
+  paise          Int
+  planId         String?
+  tier           SubscriptionTier?
+  period         String?
+  credits        Int
+  closed         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  receipts       InrReceipt[]
+
+  @@index([organizationId])
+}
+
+model InrReceipt {
+  paymentId      String      @id
+  orderId        String      @unique
+  checkoutId     String
+  checkout       InrCheckout @relation(fields: [checkoutId], references: [id])
+  paidThrough    DateTime?
+  refunded       Int         @default(0)
+  createdAt      DateTime    @default(now())
+
+  @@index([checkoutId])
+}
