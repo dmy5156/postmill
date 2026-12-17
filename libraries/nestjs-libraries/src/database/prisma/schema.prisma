@@ -2220,3 +2220,66 @@ model OrgPortabilityJob {
   @@index([ownerId, createdAt])
   @@index([status, expiresAt])
 }
+
+// Managed AI only. Historical billing IDs survive workspace deletion without user data.
+model AiWalletEntry {
+  event          String   @id
+  organizationId String
+  cycle          String
+  kind           String
+  included       Int
+  purchased      Int
+  exposure       Int
+  version        String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, cycle])
+  @@index([cycle])
+}
+
+model AiWalletPurchase {
+  paymentId      String   @id
+  organizationId String
+  credits        Int
+  createdAt      DateTime @default(now())
+}
+
+model AiWalletPrice {
+  reservations AiWalletReservation[]
+  version String
+  model   String
+  // Integer microcredits per token, or fixed credits per image.
+  input   Int
+  output  Int
+  fixed   Int
+
+  @@id([version, model])
+}
+
+model AiWalletReservation {
+  id             String   @id @default(uuid())
+  organizationId String
+  requestId      String
+  fingerprint    String
+  cycle          String
+  version        String
+  model          String
+  included       Int
+  purchased      Int
+  createdAt      DateTime @default(now())
+  price          AiWalletPrice @relation(fields: [version, model], references: [version, model])
+  usage          AiWalletUsage?
+
+  @@unique([organizationId, requestId])
+  @@index([createdAt])
+}
+
+model AiWalletUsage {
+  reservationId String   @id
+  evidence      String   @unique
+  input         Int
+  output        Int
+  charged       Int
+  createdAt     DateTime @default(now())
+  reservation   AiWalletReservation @relation(fields: [reservationId], references: [id])
+}
