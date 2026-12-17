@@ -89,11 +89,24 @@ export class RagService implements OnModuleInit, OnModuleDestroy {
     this._ragSettingsCache = null;
   }
 
-  private async _getRagSettings(): Promise<RagSettings> {
-    if (this._ragSettingsCache && Date.now() < this._ragSettingsCache.expiry) {
+  async eraseWorkspace(org: string, settingsVersion: string): Promise<void> {
+    if (!org || !settingsVersion) throw new Error('Missing deletion scope');
+    const adapter = this._buildExternalAdapter(await this._getRagSettings(settingsVersion));
+    if (!adapter?.eraseWorkspace) throw new Error('External index unavailable');
+    try {
+      await adapter.eraseWorkspace(org);
+    } finally {
+      await adapter.close?.();
+    }
+  }
+
+  private async _getRagSettings(settingsVersion?: string): Promise<RagSettings> {
+    if (!settingsVersion && this._ragSettingsCache && Date.now() < this._ragSettingsCache.expiry) {
       return this._ragSettingsCache.value;
     }
     const settings = await this._aiSettingsManager.getSettings();
+    if (settingsVersion && settings?.updatedAt?.toISOString() !== settingsVersion)
+      throw new Error('Review changed retrieval destination');
     const raw = settings?.ragSettings;
     let result: RagSettings;
     if (raw && typeof raw === 'object' && typeof raw.enabled === 'boolean') {

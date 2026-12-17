@@ -246,6 +246,9 @@ model Credits {
 }
 
 model Subscription {
+  aiPaused          Boolean @default(false)
+  managedCreditCap  Int?
+  approvedPriceVersion String?
   id                String           @id @default(cuid())
   organizationId    String           @unique
   subscriptionTier  SubscriptionTier
@@ -2315,4 +2318,16 @@ model InrReceipt {
   createdAt      DateTime    @default(now())
 
   @@index([checkoutId])
+}
+
+// Survives workspace teardown until every external operation succeeds.
+model WorkspaceCleanup {
+  id String @id @default(uuid())
+  organizationId String
+  kind String
+  target String
+  attempts Int @default(0)
+  nextAttempt DateTime @default(now())
+  @@unique([organizationId, kind, target])
+  @@index([nextAttempt])
 }

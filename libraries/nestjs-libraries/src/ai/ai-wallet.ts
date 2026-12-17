@@ -23,7 +23,7 @@ function integer(n: number, min = 0) {
   return Number.isSafeInteger(n) && n >= min && n <= 2147483647;
 }
 
-function policy(): Policy | null {
+export function policy(): Policy | null {
   try {
     const p: Policy = JSON.parse(process.env.CREATORKIT_WALLET_POLICY || '');
     if (
@@ -111,6 +111,9 @@ export class AiWallet {
   private async grant(tx: Tx, organizationId: string, cycle: string, p: Policy) {
     const sub = await tx.subscription.findUnique({ where: { organizationId } });
     if (!sub || !hasPaidCoverage(sub)) throw new HttpException('Paid plan required', 402);
+    if (sub.aiPaused) throw new HttpException('AI paused', 403);
+    if (sub.approvedPriceVersion && sub.approvedPriceVersion !== p.version)
+      throw new HttpException('Price approval required', 409);
     const included = p.grants[sub.subscriptionTier];
     if (!integer(included)) throw new HttpException('Grant unavailable', 503);
     await tx.aiWalletEntry.createMany({
@@ -128,6 +131,7 @@ export class AiWallet {
         },
       ],
     });
+    return Math.min(p.orgCap, sub.managedCreditCap ?? p.orgCap);
   }
 
   async preview(organizationId: string) {
@@ -137,7 +141,7 @@ export class AiWallet {
     const { version, prices } = policyData;
     return this.write(async (tx) => {
       const cycle = month();
-      await this.grant(tx, organizationId, cycle, policyData);
+      const cap = await this.grant(tx, organizationId, cycle, policyData);
       const balance = await this.project(tx, organizationId, cycle);
       const global = await tx.aiWalletEntry.aggregate({
         where: { cycle },
@@ -153,7 +157,7 @@ export class AiWallet {
       const enabled = attempts < requestLimit();
       const remaining = Math.min(
         balance.included + balance.purchased,
-        policyData.orgCap - balance.exposure,
+        cap - balance.exposure,
         policyData.globalCap - (global._sum.exposure ?? 0),
       );
       const models = [MANAGED_MODEL, MANAGED_IMAGE, MANAGED_EMBEDDING]
@@ -279,14 +283,14 @@ export class AiWallet {
       if (price.input !== input || price.output !== output || price.fixed !== fixed)
         throw new HttpException('Price version conflict', 409);
 
-      await this.grant(tx, organizationId, cycle, p);
+      const cap = await this.grant(tx, organizationId, cycle, p);
       const balance = await this.project(tx, organizationId, cycle);
       const global = await tx.aiWalletEntry.aggregate({
         where: { cycle },
         _sum: { exposure: true },
       });
       if (
-        balance.exposure + maximum > p.orgCap ||
+        balance.exposure + maximum > cap ||
         (global._sum.exposure ?? 0) + maximum > p.globalCap
       )
         throw new HttpException('Monthly spending limit reached', 429);

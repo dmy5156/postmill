@@ -10,7 +10,7 @@
 - [x] 08 Hybrid AI gateway — DONE (focused local checks)
 - [x] 09 Razorpay and INR — DONE (focused local checks)
 - [x] 10 Social channels and media — DONE (focused local checks)
-- [ ] 11 Admin and operations — TODO
+- [x] 11 Admin and operations — DONE (focused local checks)
 - [ ] 12 Release rehearsal — TODO
 
 ## Evidence by phase
@@ -87,6 +87,14 @@
 - Updated creatorkit/inventory.md and docs/operations-guide/creator-channels.md with the provider matrix, exact redirects, review and staging steps. No secrets configured or external posts made.
 - bash /tmp/p10/run ran isolated Vitest with temporary dependency aliases, unrelated service stubs and mocked provider traffic. 374 tests passed in 18 suites covering two workspaces, OAuth, token refresh, disconnect, watchlists, analytics fan-out and partial metrics, revoked queued channels, duplicate publish claims, R2 upload, local SDK signature and TTL checks, render limits and failed claim cleanup. node --test creatorkit/*.test.mjs passed 25 tests. Focused tsc -p /tmp/p10 passed for private-download.ts and tenant.ts. git diff --check passed.
 - Full build, browser and actual encoder runs, provider review, staging accounts and private bucket expiry/range checks remain pending. Signed downloads do not restrict an already public object. Review historical Inngest credential retention. Next is Phase 11 admin and operations.
+
+## Phase 11 — Admin and operations
+
+- Based on e43e126. Added operations.controller.ts, subscriptions/operations.repository.ts and operations.service.ts, migration 20261217150000_operator_controls, wallet caps, price approval and AI pause checks. Reused super-admin numeric plan overrides and provider-verified plan changes. The operator interface is an authenticated API. Frontend billing/usage-panel.tsx adds customer usage, CSV and provider documents.
+- Updated users/deletion.service.ts, retention/workspace-cleanup.ts, retention activity and repository, org portability exclusions and AI vector adapters. See docs/operations-guide/creator-operations.md for operator actions, retry status and retention boundaries.
+- bash /tmp/p11/all passed 113 tests across 19 suites using isolated dependencies, unrelated service stubs, mocked remote calls and disposable PostgreSQL. Tested super-admin denial, atomic audit and duplicate adjustment handling, refund scope, secret exclusion, caps, shutdown, price pinning, membership revocation, real temporary file cleanup after a failed attempt, vector filters and two workspaces. bash /tmp/p6/run on usage-panel.spec.tsx and inr-billing.spec.tsx passed 5 jsdom tests. node --test creatorkit/*.test.mjs passed 25 tests.
+- Prisma 6.5 migrate diff, schema-destructive-guard, disposable db execute, client generation and zero-drift comparison passed. Focused tsc -p /tmp/p11 for operations repository and cleanup passed. git diff --check passed.
+- No production changes. Full build, browser, live refund, remote index, bucket, queue and retention rehearsal pending. Existing billing IDs remain for reconciliation. Verify third-party storage, former stores and backup retention separately. Next is Phase 12 release rehearsal.
 
 ## External approvals pending
 

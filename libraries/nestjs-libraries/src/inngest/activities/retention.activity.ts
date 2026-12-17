@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { RagService } from '../../ai/governance/rag.service';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { RetentionRepository } from '@postmill-ai/nestjs-libraries/database/prisma/retention/retention.repository';
 
 /**
@@ -19,7 +20,10 @@ import { RetentionRepository } from '@postmill-ai/nestjs-libraries/database/pris
 export class RetentionActivity {
   private readonly _logger = new Logger(RetentionActivity.name);
 
-  constructor(private readonly _retentionRepository: RetentionRepository) {}
+  constructor(
+    private readonly _retentionRepository: RetentionRepository,
+    @Optional() private readonly rag?: RagService
+  ) {}
 
   async runRetention(): Promise<Record<string, number>> {
     const counts: Record<string, number> = {};
@@ -92,6 +96,12 @@ export class RetentionActivity {
       )
     );
 
+    await this._safe('workspaceCleanup', counts, () =>
+      this._retentionRepository.cleanupWorkspaces(async (org, version) => {
+        if (!this.rag) throw new Error('Retrieval service unavailable');
+        await this.rag.eraseWorkspace(org, version);
+      })
+    );
     this._logger.log(`Retention sweep complete: ${JSON.stringify(counts)}`);
     return counts;
   }

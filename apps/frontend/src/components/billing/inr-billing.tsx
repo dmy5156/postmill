@@ -1,5 +1,6 @@
 'use client';
 
+import { UsagePanel } from './usage-panel';
 import React, { useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@postmill-ai/helpers/utils/custom.fetch';
@@ -77,6 +78,7 @@ export function InrBilling() {
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-6 text-textColor">
       <h1 className="text-2xl font-semibold">{t('billing', 'Billing')} · INR</h1>
+      <UsagePanel inr />
       <p>
         {t(
           'inr_hosted',

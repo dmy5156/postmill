@@ -25,6 +25,8 @@ export const orgPortabilityMaxAssetBytes = () =>
 
 export const ORG_PORTABILITY_EXCLUDED_MODELS = new Set([
   'OrgPortabilityJob',
+  'WorkspaceCleanup', 'AiWalletEntry', 'AiWalletReservation', 'AiWalletUsage',
+  'AiWalletPurchase', 'AiWalletPrice', 'InrCheckout', 'InrReceipt',
   'UserOrganization',
   'AppRole',
   'Credits',

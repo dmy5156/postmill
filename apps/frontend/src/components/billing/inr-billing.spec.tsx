@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { InrBilling } from './inr-billing';
+vi.mock('./usage-panel',()=>({UsagePanel:()=>null}));
 
 const state = vi.hoisted(() => ({ paid: false, manage: true, request: vi.fn() }));
 vi.mock('swr', () => ({ default: () => ({ data: [], mutate: vi.fn() }) }));

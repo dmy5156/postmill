@@ -1,3 +1,4 @@
+import { safeFetch } from '@postmill-ai/nestjs-libraries/dtos/webhooks/safe.fetch';
 import { Injectable } from '@nestjs/common';
 import { VectorStoreAdapter, RagHit, VectorStorePoint } from './vector-store.adapter';
 
@@ -75,6 +76,22 @@ export class QdrantVectorStoreAdapter implements VectorStoreAdapter {
         },
       })),
     );
+  }
+
+  async eraseWorkspace(organizationId: string) {
+    if (!organizationId) throw new Error('Workspace required');
+    const { url, collectionName, apiKey } = this._cfg;
+    const base = url.replace(/\/+$/, '');
+    const response = await safeFetch(
+      `${base}/collections/${encodeURIComponent(collectionName)}/points/delete?wait=true`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'api-key': apiKey } : {}) },
+        body: JSON.stringify({ filter: { must: [{ key: 'organizationId', match: { value: organizationId } }] } }),
+      },
+    );
+    if (!response.ok || (await response.json() as any)?.result?.status !== 'completed')
+      throw new Error('Vector deletion incomplete');
   }
 
   async removeSource(_organizationId: string, _sourceType: string, _sourceId: string): Promise<void> {

@@ -21,5 +21,6 @@ export interface VectorStoreAdapter {
   upsertBatch(organizationId: string, points: VectorStorePoint[]): Promise<void>;
   removeSource(organizationId: string, sourceType: string, sourceId: string): Promise<void>;
   // Optional teardown for adapters that own a connection pool (remote pgvector).
+  eraseWorkspace?(organizationId: string): Promise<void>;
   close?(): Promise<void>;
 }

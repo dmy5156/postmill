@@ -1,3 +1,5 @@
+import { saasMode } from '@postmill-ai/helpers/billing/payments.env';
+import { ForbiddenException } from '@nestjs/common';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { SubscriptionService } from '@postmill-ai/nestjs-libraries/database/prisma/subscriptions/subscription.service';
@@ -186,6 +188,7 @@ export class BillingController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: RefundChargesDto
   ) {
+    if (saasMode()) throw new ForbiddenException('Platform operator required');
     return this._payments.refundCharges(org.id, body.chargeIds);
   }
 
@@ -204,6 +207,7 @@ export class BillingController {
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() org: Organization
   ) {
+    if (saasMode()) throw new ForbiddenException('Platform operator required');
     await this._subscriptionService.addSubscription(
       org.id,
       user.id,

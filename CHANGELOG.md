@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added audited SaaS operator controls, billing usage exports, provider invoice links and retryable workspace cleanup.
+
 - Improved workspace OAuth isolation, removed tokens from analytics fan-out and added expiring platform S3 downloads.
 
 - Added optional CreatorKit Razorpay INR subscriptions, verified payment receipts, paid AI credit packs, cancellation and refund reconciliation.
