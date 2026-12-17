@@ -139,6 +139,8 @@ WORKDIR /app
 # plus docker/entrypoint.sh and docker/nginx.prod.conf, which the build context carries).
 COPY --from=builder --chown=app:app /app /app
 
+# Named volumes inherit these permissions on their first mount.
+RUN mkdir -p /uploads /app/staging/archives && chown app:app /uploads /app/staging/archives
 USER app
 
 EXPOSE 5000

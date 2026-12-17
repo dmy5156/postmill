@@ -1,0 +1,9 @@
+{$STAGE_HOST} {
+  handle /source/* {
+    root * /srv
+    file_server
+  }
+  handle {
+    reverse_proxy app:5000
+  }
+}

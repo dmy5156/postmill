@@ -1,0 +1,39 @@
+name: creatorkit-staging
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stage
+      POSTGRES_DB: stage
+      POSTGRES_PASSWORD: ${STAGE_DB_PASSWORD:?required}
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stage -d stage"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${STAGE_REDIS_PASSWORD:?required}
+    command: [sh, -ec, 'exec redis-server --appendonly yes --requirepass "$$REDISCLI_AUTH"']
+    volumes: [cache:/data]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+  mail:
+    image: axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707
+    networks: [private]
+    restart: unless-stopped
+networks:
+  private:
+    internal: true
+volumes:
+  database:
+  cache:
